@@ -20,6 +20,8 @@ light_channels = {"Gluon": pc.Gluon, "Singlet": pc.Singlet}
 
 logger = logging.getLogger(__name__)
 
+_warned_masses = set()
+
 
 def is_active(esf):
     """Check whether small-x resummation is requested.
@@ -129,12 +131,15 @@ def heavy_weights(esf, nf, ihq):
     m2hq = esf.info.m2hq[ihq - 4]
     alphas = esf.info.strong_coupling.alpha_s(esf.Q2, nf)
     if not hell.has_mass(nf, alphas, np.sqrt(m2hq / esf.Q2)):
-        logger.warning(
-            "The mass of the heavy quark %d is not covered by HELL:"
-            " no small-x resummation for its massive contribution at Q2=%g GeV^2",
-            ihq,
-            esf.Q2,
-        )
+        # warn only once per flavor
+        if ihq not in _warned_masses:
+            _warned_masses.add(ihq)
+            logger.warning(
+                "The mass of the heavy quark %d is not covered by HELL (e.g. at"
+                " Q2=%g GeV^2): no small-x resummation for its massive contribution",
+                ihq,
+                esf.Q2,
+            )
         return None
     return heavy.kernels.nc_weights(
         esf.info.coupling_constants,
