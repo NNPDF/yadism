@@ -193,6 +193,25 @@ def alphas_range(nf):
     return lo.value, hi.value
 
 
+def has_alphas(nf, alphas):
+    r"""Check whether :math:`\alpha_s` is inside the range tabulated by HELLx.
+
+    Parameters
+    ----------
+    nf : int
+        number of active flavors
+    alphas : float
+        :math:`\alpha_s(Q)`
+
+    Returns
+    -------
+    bool
+        is the coupling inside the tabulated range?
+    """
+    lo, hi = alphas_range(nf)
+    return lo <= alphas <= hi
+
+
 def mass_range(nf):
     r"""Return the range of heavy quark masses tabulated by HELLx.
 

@@ -169,15 +169,17 @@ int hellx_shim_mass_range(int nf, double* m_min, double* m_max) {
 // with m/Q = mQ.  HELLx identifies the hard scale with its own internal
 // Q(alpha_s) (a fixed two-loop running), so the mass it actually looks up
 // in the tables is mQ * Q(alpha_s).  Return codes: 0 ok, 1 no massive
-// tables for nf, 2 alpha_s out of range, 5 mass not covered by the tables.
+// tables for nf, 2 alpha_s out of range, 5 mass not covered by the tables
+// (checked before the alpha_s range, so that it can be used to decide
+// whether a heavy quark is available at all).
 int hellx_shim_check_mass(int nf, double as, double mQ) {
   if (!get(nf)) return 1;
   if (g_mass_range[nf].first > g_mass_range[nf].second) return 1;
-  if (!(as >= g_range[nf].first && as <= g_range[nf].second)) return 2;
   const double m = mQ * HELLx::Qofalphas(as, nf);
   if (!(m >= g_mass_range[nf].first / kMassTolerance &&
         m <= g_mass_range[nf].second * kMassTolerance))
     return 5;
+  if (!(as >= g_range[nf].first && as <= g_range[nf].second)) return 2;
   return 0;
 }
 

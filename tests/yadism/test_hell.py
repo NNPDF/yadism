@@ -46,10 +46,10 @@ class FakeDSO:
         """Pretend Q = 10 GeV."""
         if not 3 <= nf <= 5:
             return 1
-        if not 0.1 <= alphas <= 0.3:
-            return 2
         if not 1.2 <= m_Q * 10.0 <= 5.0:
             return 5
+        if not 0.1 <= alphas <= 0.3:
+            return 2
         return 0
 
     def hellx_shim_eval(self, fid, nf, fo, alphas, x, m_Q):
@@ -131,6 +131,10 @@ def test_mass(fake_hell):
     assert hell.has_mass(4, 0.2, 0.15)
     assert hell.has_mass(4, 0.2, 0.45)
     assert not hell.has_mass(4, 0.2, 17.3)
+    # also outside the alpha_s range
+    assert not hell.has_mass(4, 0.5, 17.3)
+    assert hell.has_alphas(4, 0.2)
+    assert not hell.has_alphas(4, 0.5)
     hell.check(hell.MC2G, 4, 2, 0.2, 0.15)
     with pytest.raises(ValueError, match="m/Q=17.3"):
         hell.check(hell.MC2G, 4, 2, 0.2, 17.3)

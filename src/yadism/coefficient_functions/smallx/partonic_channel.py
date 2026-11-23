@@ -226,7 +226,17 @@ class SmallxAsyNC(SmallxHeavy):
     heavy quark. This is the double counting term of |FONLL|, see
     :eqref:`2.46` of :cite:`Bonvini:2017ogt`. The extra axial contribution
     vanishes in this limit.
+
+    Being the expansion of the massless calculation, it is matched to the
+    order of the evolution (``PTO``), as the fixed order asymptotic
+    coefficient functions, which only retain the logarithms resummed at that
+    order: this matters for mixed schemes like |FONLL|-B, see Sec. 2.2.3 of
+    :cite:`Bonvini:2017ogt`.
     """
+
+    def __init__(self, ESF, nf, m2hq):
+        super().__init__(ESF, nf, m2hq)
+        self.fo = ESF.info.theory["pto_evol"]
 
     def LO(self):
         r"""|ref| implements :eqref:`2.46`, :cite:`Bonvini:2017ogt`.
@@ -357,7 +367,7 @@ class SmallxAsyCC(SmallxHeavy):
 
     def __init__(self, ESF, nf, m2hq):
         super().__init__(ESF, nf, m2hq)
-        self.fo = min(self.fo, heavy_cc_fixed_order)
+        self.fo = min(ESF.info.theory["pto_evol"], heavy_cc_fixed_order)
 
     def LO(self):
         r"""|ref| implements the |CC| analogue of :eqref:`2.46`, :cite:`Bonvini:2017ogt`.

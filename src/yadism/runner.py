@@ -128,6 +128,17 @@ class Runner:
                 )
             strong_coupling = StrongCoupling.from_theory(theory)
         logger.info("Small-x resummation: %s", "NLL" if smallx_res else "off")
+        # In FONLL the massless and the asymptotic pieces are only used above the
+        # matching scale of the heavy quark, which is active (massless) or
+        # treated asymptotically, respectively
+        fonll_q2min = 0.0
+        if theory["FNS"].startswith("FONLL-"):
+            ihq = theory["NfFF"] + (1 if "FFN0" in theory["FNS"] else 0)
+            if 4 <= ihq <= 6 and (
+                "FFN0" in theory["FNS"] or new_theory["FONLLParts"] == "massless"
+            ):
+                fl = "cbt"[ihq - 4]
+                fonll_q2min = (theory[f"k{fl}Thr"] * theory[f"m{fl}"]) ** 2
 
         # Initialize structure functions
         masses = np.power([new_theory["mc"], new_theory["mb"], new_theory["mt"]], 2)
@@ -166,6 +177,7 @@ class Runner:
             fonllparts=new_theory["FONLLParts"],
             n3lo_cf_variation=theory["n3lo_cf_variation"],
             smallx_res=smallx_res,
+            fonll_q2min=fonll_q2min,
         )
         logger.info(
             "PTO: %d, PTO@evolution: %d, process: %s",

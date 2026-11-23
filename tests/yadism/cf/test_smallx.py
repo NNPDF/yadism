@@ -24,7 +24,7 @@ class MockStrongCoupling:
 class MockInfo:
     def __init__(self, name, pto=2):
         self.obs_name = on.ObservableName(name)
-        self.theory = {"pto": pto, "smallx_res": 1}
+        self.theory = {"pto": pto, "pto_evol": pto, "smallx_res": 1}
         self.strong_coupling = MockStrongCoupling()
 
 
@@ -53,6 +53,7 @@ def fake_hell(monkeypatch):
 
     # only charm- and bottom-like masses are available
     monkeypatch.setattr(hell, "has_mass", lambda _nf, _as, m_Q: m_Q < 10.0)
+    monkeypatch.setattr(hell, "has_alphas", lambda _nf, alphas: alphas <= 0.3)
     monkeypatch.setattr(hell, "check", fake_check)
     monkeypatch.setattr(hell, "evaluate", fake_evaluate)
     monkeypatch.setattr(hell, "is_active", lambda: True)
@@ -241,6 +242,39 @@ def test_asy_cc_channels(fake_hell):
             np.testing.assert_allclose(s[0]().reg(z, []), hell.CF_OVER_CA * ref)
             assert ker.Kernel({21: 1.0}, g).channel == "gluon"
             assert ker.Kernel({1: 1.0}, s).channel == "singlet"
+
+
+def test_asy_matching_order(fake_hell):
+    """The asymptotic limit follows the order of the evolution (mixed schemes)."""
+    esf = MockESF("F2_charm", pto=2)
+    esf.info.theory["pto_evol"] = 1
+    z = 0.01
+    m_Q = np.sqrt(2.0 / 10.0)
+    ref = fake_evaluate(hell.C2G, 3, 1, ALPHAS, z, m_Q) / 3 + fake_evaluate(
+        hell.KHG, 3, 1, ALPHAS, z, m_Q
+    )
+    np.testing.assert_allclose(sxpc.AsyGluon(esf, 3, m2hq=2.0)[0]().reg(z, []), ref)
+    # while the massive one follows the order of the coefficient functions
+    ref = fake_evaluate(hell.MC2G, 3, 2, ALPHAS, z, m_Q)
+    np.testing.assert_allclose(sxpc.GluonVV(esf, 3, m2hq=2.0)[0]().reg(z, []), ref)
+
+
+def test_is_discarded(fake_hell, monkeypatch):
+    esf = MockESF("F2_light", Q2=10.0)
+    # not FONLL: never
+    assert not sxker.is_discarded(esf, 5)
+    monkeypatch.setattr(MockStrongCoupling, "alpha_s", lambda *_: 0.5)
+    assert not sxker.is_discarded(esf, 5)
+    # FONLL below the matching scale: only if HELL can not provide it
+    esf.info.theory["fonll_q2min"] = 20.0
+    assert sxker.is_discarded(esf, 5)
+    assert sxker.generate_light(esf, 5, []) == []
+    monkeypatch.setattr(MockStrongCoupling, "alpha_s", lambda *_: 0.2)
+    assert not sxker.is_discarded(esf, 5)
+    # above the matching scale: never
+    monkeypatch.setattr(MockStrongCoupling, "alpha_s", lambda *_: 0.5)
+    esf.info.theory["fonll_q2min"] = 5.0
+    assert not sxker.is_discarded(esf, 5)
 
 
 sx_theory = {

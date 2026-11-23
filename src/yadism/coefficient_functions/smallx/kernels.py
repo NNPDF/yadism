@@ -23,6 +23,46 @@ light_channels = {"Gluon": pc.Gluon, "Singlet": pc.Singlet}
 logger = logging.getLogger(__name__)
 
 _warned_masses = set()
+_warned_fonll = set()
+
+
+def is_discarded(esf, nf):
+    r"""Check whether the resummed contribution can and has to be skipped.
+
+    In |FONLL| the massless and the asymptotic pieces are only used above the
+    matching scale of the corresponding heavy quark, but they are computed
+    for all kinematics. Below that scale :math:`\alpha_s` in the scheme with
+    more active flavors can be outside the range tabulated by |HELL|: in that
+    case no resummed contribution is added, since it would be discarded
+    anyway.
+
+    Parameters
+    ----------
+    esf : EvaluatedStructureFunction
+        kinematic point
+    nf : int
+        number of light flavors
+
+    Returns
+    -------
+    bool
+        skip the resummed contribution?
+    """
+    if esf.Q2 > esf.info.theory.get("fonll_q2min", 0.0):
+        return False
+    alphas = esf.info.strong_coupling.alpha_s(esf.Q2, nf)
+    if hell.has_alphas(nf, alphas):
+        return False
+    if nf not in _warned_fonll:
+        _warned_fonll.add(nf)
+        logger.warning(
+            "alpha_s is outside the HELL tables for nf=%d below the FONLL matching"
+            " scale (e.g. at Q2=%g GeV^2): no small-x resummation there, since"
+            " FONLL discards this contribution",
+            nf,
+            esf.Q2,
+        )
+    return True
 
 
 def is_active(esf):
@@ -94,7 +134,7 @@ def generate_light(esf, nf, light_kernels):
     elems : list(yadism.kernels.Kernel)
         list of elements
     """
-    if not check_kind(esf):
+    if not check_kind(esf) or is_discarded(esf, nf):
         return []
     elems = []
     for ker in light_kernels:
@@ -127,7 +167,7 @@ def heavy_weights(esf, nf, ihq):
         can be computed
     """
     is_cc = esf.process == "CC"
-    if not check_kind(esf, massive_cc=is_cc):
+    if not check_kind(esf, massive_cc=is_cc) or is_discarded(esf, nf):
         return None
     m2hq = esf.info.m2hq[ihq - 4]
     alphas = esf.info.strong_coupling.alpha_s(esf.Q2, nf)
