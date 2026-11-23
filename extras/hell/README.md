@@ -48,6 +48,11 @@ Alternatively, set the environment variables `YADISM_HELL_SHIM` and
 `YADISM_HELL_DATA`: the bridge is then configured when `yadism.hell` is
 imported.
 
+`yadism.hell.configure(..., llp=True)` (or `YADISM_HELL_LLP=1`) selects the
+variant of the resummation based on the LL' anomalous dimension (tables in
+`data/NLL-LLp`, the approach of arXiv:1708.07510); the difference with respect
+to the default is the usual estimate of the uncertainty of the resummation.
+
 The resummation is matched to the order of the coefficient functions
 (`PTODIS`): NLO+NLL, NNLO+NLL and (massless only) N3LO+NLL.
 
@@ -61,7 +66,7 @@ terms. **The output is then only valid for the `alpha_s` of the theory card.**
 
 | symbol | role |
 |---|---|
-| `hellx_shim_load(datapath)` | stores the table directory |
+| `hellx_shim_load(datapath, llp)` | stores the table directory and selects the default (`llp = 0`) or the LL' (`llp = 1`) variant; drops any table loaded before |
 | `hellx_shim_alphas_range(nf, &min, &max)` | `alpha_s` range tabulated for `nf` flavours |
 | `hellx_shim_mass_range(nf, &min, &max)` | heavy-quark masses (GeV) covered by the massive tables for `nf` flavours |
 | `hellx_shim_check_mass(nf, alphas, m/Q)` | `0` if the heavy-quark mass is covered by the massive tables |
@@ -103,11 +108,19 @@ to a tolerance of 20%, and refuses it otherwise (e.g. top).
   axial contribution for Z exchange, and their massless limit (FFN0), which
   contains the resummed matching function `Khg`. These are the building blocks
   of FONLL.
-- Massive coefficient functions and `Khg` can be matched to NLO and NNLO only.
+  Massive CC `F2`, `FL` and `F3` (FFNS) and their massless limit (FFN0, with
+  half of `Khg`), written in the rescaled variable `x (1 + m^2/Q^2)` of the
+  fixed-order ones.
+- Massive NC coefficient functions and `Khg` can be matched to NLO and NNLO
+  only. Massive CC ones are always matched to NLO, since yadism's fixed-order
+  massive CC coefficient functions stop there.
+- For `m/Q < 0.002` HELLx 3.0 replaces the massive functions by their massless
+  limit, but for CC it does so with the full `Khg` in `F2` (instead of half of
+  it) and with zero in `F3` (instead of minus half of it). yadism builds the
+  massless limit of the CC functions itself in that region.
 - No resummed contribution is added for heavy quarks not covered by the massive
   tables (top): a warning is logged.
-- Not yet implemented: massive CC coefficient functions (requesting them with
-  `smallx_res = 1` raises); intrinsic heavy-quark contributions.
+- Not yet implemented: intrinsic heavy-quark contributions.
 - Scale variations are not applied to the resummed contribution.
 - `alpha_s` ranges of HELLx 3.0: `nf = 3, 4`: [0.05, 0.35]; `nf = 5`:
   [0.006, 0.29]; `nf = 6`: [0.035, 0.15]. Points outside raise.

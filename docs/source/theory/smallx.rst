@@ -50,6 +50,13 @@ blocks:
 
   where the second term is only relevant for Z exchange and vanishes for
   massless quarks;
+- for |CC| one of the two quarks coupling to the W boson is massive and the
+  other one massless, and also :math:`F_3` receives a (singlet) resummed
+  contribution. The coefficient functions are convoluted at the rescaled
+  variable :math:`\chi = x (1 + m^2/Q^2)`, as the fixed order ones. Since the
+  latter are only available up to |NLO|, the resummation of the massive |CC|
+  coefficient functions (and of their massless limit) is matched at most to
+  |NLO|, whatever the order of the calculation;
 - the massless limit of the former (FFN0), i.e. the double counting term of
   |FONLL|, is given by (:eqref:`2.46` of :cite:`Bonvini:2017ogt`)
 
@@ -59,7 +66,16 @@ blocks:
 
   where :math:`\Delta_n c_{a,i}(0)` is the massless coefficient function of a
   single flavor and :math:`\Delta_n K_{hi}` is the resummed matching function
-  of the heavy quark, which depends logarithmically on :math:`m^2/Q^2`;
+  of the heavy quark, which depends logarithmically on :math:`m^2/Q^2`. In
+  |CC| only half of the matching function enters, since either the heavy quark
+  or the heavy anti-quark is produced,
+
+  .. math::
+      \Delta_n\tilde c_{2,i}^{CC}(m) &\to \Delta_n c_{2,i}(0) + \Delta_n K_{hi}(m)/2\\
+      \Delta_n\tilde c_{L,i}^{CC}(m) &\to \Delta_n c_{L,i}(0)\\
+      \Delta_n\tilde c_{3,i}^{CC}(m) &\to - \Delta_n K_{hi}(m)/2
+
+  with the sign of :math:`F_3` referring to the production of a heavy quark;
 - in the scheme where the heavy quark is active and massless the (massless)
   resummed coefficient functions are computed with one more flavor.
 
@@ -91,6 +107,15 @@ The resummation is activated by the theory card entry ``smallx_res``:
 - ``0`` (default): no resummation,
 - ``1``: |NLL| resummation.
 
+Uncertainty of the resummation
+------------------------------
+
+|HELL| provides a second variant of the resummation, based on the so-called
+:math:`LL'` anomalous dimension (the approach of :cite:`Bonvini:2017ogt`), which
+differs from the default by subleading logarithms. It is selected with
+``yadism.hell.configure(..., llp=True)`` and the difference between the two
+variants can be used as an estimate of the uncertainty of the resummation.
+
 Limitations
 -----------
 
@@ -103,11 +128,10 @@ Limitations
 - |HELL| tabulates a finite range in :math:`\alpha_s` for each number of
   flavors: kinematic points at too low (or too high) :math:`Q^2` raise an
   error.
-- Massive coefficient functions and matching functions can only be matched to
-  |NLO| and |NNLO|.
+- Massive |NC| coefficient functions and matching functions can only be
+  matched to |NLO| and |NNLO|; massive |CC| ones are always matched to |NLO|.
 - The massive |HELL| tables only cover charm- and bottom-like masses: no
   resummed contribution is added for the top quark (a warning is logged).
-- Massive |CC| coefficient functions are not available yet and raise an error.
 - The small-x resummation of the intrinsic heavy quark contributions is not
   included.
 - Polarized structure functions are not available.
