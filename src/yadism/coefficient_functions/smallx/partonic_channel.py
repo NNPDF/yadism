@@ -58,7 +58,12 @@ class SmallxBase(pc.PartonicChannel):
             hell.check(fid, self.nf, self.fo, self.alphas)
         except ValueError as e:
             raise ValueError(f"{e} [Q2={self.ESF.Q2} GeV^2]") from e
-        nf, fo, alphas, color = int(self.nf), int(self.fo), self.alphas, self.color_factor
+        nf, fo, alphas, color = (
+            int(self.nf),
+            int(self.fo),
+            self.alphas,
+            self.color_factor,
+        )
 
         def reg(z, _args):
             return color * hell.evaluate(fid, nf, fo, alphas, z, m_Q)

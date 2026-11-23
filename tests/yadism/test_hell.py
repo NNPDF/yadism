@@ -1,0 +1,98 @@
+import math
+
+import pytest
+
+from yadism import hell
+
+
+class FakeDSO:
+    """Mimic the shim: alpha_s in [0.1, 0.3], nf in [3, 6], massive up to NNLO."""
+
+    @staticmethod
+    def hellx_shim_load(path):
+        return 0 if path == b"good" else 1
+
+    @staticmethod
+    def hellx_shim_alphas_range(nf, lo, hi):
+        if not 3 <= nf <= 6:
+            return 1
+        lo._obj.value = 0.1
+        hi._obj.value = 0.3
+        return 0
+
+    @staticmethod
+    def hellx_shim_check(fid, nf, fo, alphas):
+        if not 0 <= fid <= 9:
+            return 4
+        if not 3 <= nf <= 6:
+            return 1
+        if not 0.1 <= alphas <= 0.3:
+            return 2
+        if fo < 1 or fo > (3 if fid < 2 else 2):
+            return 3
+        return 0
+
+    def hellx_shim_eval(self, fid, nf, fo, alphas, x, m_Q):
+        if self.hellx_shim_check(fid, nf, fo, alphas) != 0 or not 0 < x <= 1:
+            return math.nan
+        return alphas * nf / x
+
+
+@pytest.fixture
+def fake_hell(monkeypatch):
+    monkeypatch.setattr(hell, "_DSO", FakeDSO())
+    monkeypatch.setattr(hell, "_ACTIVE", True)
+
+
+def test_inactive(monkeypatch):
+    monkeypatch.setattr(hell, "_DSO", None)
+    monkeypatch.setattr(hell, "_ACTIVE", False)
+    assert not hell.is_active()
+    with pytest.raises(RuntimeError, match="configure"):
+        hell.check(hell.C2G, 4, 1, 0.2)
+    with pytest.raises(RuntimeError, match="configure"):
+        hell.alphas_range(4)
+
+
+def test_configure(monkeypatch):
+    monkeypatch.setattr(hell, "_DSO", None)
+    monkeypatch.setattr(hell, "_ACTIVE", False)
+    monkeypatch.setattr(hell, "_load_shim", lambda _shim: FakeDSO())
+    with pytest.raises(RuntimeError, match="tables"):
+        hell.configure("shim", "bad")
+    assert not hell.is_active()
+    hell.configure("shim", "good")
+    assert hell.is_active()
+    with pytest.raises(OSError):
+        monkeypatch.undo()
+        hell._load_shim("/non/existing/libhellx_shim.so")
+
+
+def test_check(fake_hell):
+    hell.check(hell.C2G, 4, 3, 0.2)
+    hell.check(hell.MC2G, 4, 2, 0.2)
+    with pytest.raises(ValueError, match="nf=7"):
+        hell.check(hell.C2G, 7, 1, 0.2)
+    with pytest.raises(ValueError, match="alpha_s=0.5"):
+        hell.check(hell.C2G, 4, 1, 0.5)
+    with pytest.raises(ValueError, match="fixed order 0"):
+        hell.check(hell.C2G, 4, 0, 0.2)
+    with pytest.raises(ValueError, match="fixed order 3"):
+        hell.check(hell.MC2G, 4, 3, 0.2)
+    with pytest.raises(ValueError, match="unknown"):
+        hell.check(42, 4, 1, 0.2)
+
+
+def test_alphas_range(fake_hell):
+    assert hell.alphas_range(4) == (0.1, 0.3)
+    with pytest.raises(ValueError, match="nf=2"):
+        hell.alphas_range(2)
+
+
+def test_evaluate(fake_hell):
+    assert hell.evaluate(hell.CLG, 4, 2, 0.2, 0.5) == pytest.approx(0.2 * 4 / 0.5)
+    # never return NaN
+    with pytest.raises(ValueError, match="alpha_s=0.5"):
+        hell.evaluate(hell.CLG, 4, 2, 0.5, 0.5)
+    with pytest.raises(ValueError, match="x=2"):
+        hell.evaluate(hell.CLG, 4, 2, 0.2, 2.0)

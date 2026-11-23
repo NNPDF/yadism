@@ -64,7 +64,5 @@ def generate_light(esf, nf, light_kernels):
         name = type(ker.coeff).__name__
         if name not in light_channels:
             continue
-        elems.append(
-            kernels.Kernel(dict(ker.partons), light_channels[name](esf, nf))
-        )
+        elems.append(kernels.Kernel(dict(ker.partons), light_channels[name](esf, nf)))
     return elems

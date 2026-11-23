@@ -1,0 +1,222 @@
+import numpy as np
+import pytest
+from eko import basis_rotation as br
+
+import yadism
+from yadism import hell
+from yadism import observable_name as on
+from yadism.coefficient_functions import Combiner
+from yadism.coefficient_functions import kernels as ker
+from yadism.coefficient_functions.light import f2_nc as light_f2
+from yadism.coefficient_functions.smallx import kernels as sxker
+from yadism.coefficient_functions.smallx import partonic_channel as sxpc
+
+from ..test_init import theory_dict
+
+ALPHAS = 0.2
+
+
+class MockStrongCoupling:
+    def alpha_s(self, _Q2, _nf):
+        return ALPHAS
+
+
+class MockInfo:
+    def __init__(self, name, pto=2):
+        self.obs_name = on.ObservableName(name)
+        self.theory = {"pto": pto, "smallx_res": 1}
+        self.strong_coupling = MockStrongCoupling()
+
+
+class MockESF:
+    def __init__(self, name, x=0.1, Q2=10.0, pto=2):
+        self.info = MockInfo(name, pto)
+        self.x = x
+        self.Q2 = Q2
+
+
+def fake_evaluate(fid, nf, fo, alphas, x, m_Q=0.0):
+    """Recognizable fake: encodes all arguments."""
+    return (fid + 1) * nf * fo * alphas / x
+
+
+@pytest.fixture
+def fake_hell(monkeypatch):
+    calls = []
+
+    def fake_check(fid, nf, fo, alphas):
+        calls.append((fid, nf, fo, alphas))
+        if alphas > 0.3:
+            raise ValueError("hell: alpha_s out of range")
+
+    monkeypatch.setattr(hell, "check", fake_check)
+    monkeypatch.setattr(hell, "evaluate", fake_evaluate)
+    monkeypatch.setattr(hell, "is_active", lambda: True)
+    return calls
+
+
+def test_is_active():
+    esf = MockESF("F2_light")
+    assert sxker.is_active(esf)
+    esf.info.theory["smallx_res"] = 0
+    assert not sxker.is_active(esf)
+    del esf.info.theory["smallx_res"]
+    assert not sxker.is_active(esf)
+
+
+def test_light_channels(fake_hell):
+    nf = 4
+    for kind, fid in (("F2", hell.C2G), ("FL", hell.CLG)):
+        for pto in (1, 2, 3):
+            esf = MockESF(f"{kind}_light", pto=pto)
+            g = sxpc.Gluon(esf, nf)
+            s = sxpc.Singlet(esf, nf)
+            assert not g.allow_scale_variations
+            z = 0.3
+            # the resummed term sits in the O(as^0) slot only
+            rsl = g[0]()
+            assert rsl.sing is None and rsl.loc is None
+            ref = fake_evaluate(fid, nf, pto, ALPHAS, z)
+            np.testing.assert_allclose(rsl.reg(z, rsl.args["reg"]), ref)
+            np.testing.assert_allclose(
+                s[0]().reg(z, []), ref * hell.CF_OVER_CA, rtol=1e-14
+            )
+            for o in (1, 2, 3):
+                assert g[o]() is None
+                assert s[o]() is None
+            assert fake_hell[-1] == (fid, nf, pto, ALPHAS)
+            # they are classified as their fixed order counterparts
+            assert ker.Kernel({21: 1.0}, g).channel == "gluon"
+            assert ker.Kernel({1: 1.0}, s).channel == "singlet"
+
+
+def test_alphas_out_of_range(fake_hell, monkeypatch):
+    esf = MockESF("F2_light", Q2=1.23)
+    monkeypatch.setattr(MockStrongCoupling, "alpha_s", lambda *_: 0.5)
+    with pytest.raises(ValueError, match="Q2=1.23"):
+        sxpc.Gluon(esf, 3)[0]()
+
+
+def test_generate_light(fake_hell):
+    nf = 3
+    esf = MockESF("F2_light")
+    g_w = {21: 0.5}
+    s_w = {q: 0.5 for q in (-2, -1, 1, 2)}
+    light = [
+        ker.Kernel({1: 1.0}, light_f2.NonSinglet(esf, nf)),
+        ker.Kernel(g_w, light_f2.Gluon(esf, nf)),
+        ker.Kernel(s_w, light_f2.Singlet(esf, nf)),
+        ker.Kernel({21: 3.0}, light_f2.GluonFL11(esf, nf)),
+        ker.Kernel({1: 3.0}, light_f2.QuarkFL11(esf, nf)),
+    ]
+    elems = sxker.generate_light(esf, nf, light)
+    assert len(elems) == 2
+    assert isinstance(elems[0].coeff, sxpc.Gluon)
+    assert isinstance(elems[1].coeff, sxpc.Singlet)
+    assert elems[0].partons == g_w
+    assert elems[1].partons == s_w
+    # weights are not shared with the fixed order kernels
+    assert elems[0].partons is not g_w
+    # F3 is not affected, polarized is not available
+    assert sxker.generate_light(MockESF("F3_light"), nf, light) == []
+    with pytest.raises(NotImplementedError, match="g1"):
+        sxker.generate_light(MockESF("g1_light"), nf, light)
+
+
+sx_theory = {
+    **theory_dict,
+    "PTO": 1,
+    "QED": 0,
+    "alphaqed": 0.007496,
+    "nfref": 5,
+    "FNS": "ZM-VFNS",
+    "smallx_res": 1,
+    "RenScaleVar": True,
+    "FactScaleVar": True,
+}
+xgrid = np.geomspace(1e-3, 1.0, 8).tolist()
+sx_obs = {
+    "interpolation_xgrid": xgrid,
+    "interpolation_polynomial_degree": 3,
+    "interpolation_is_log": True,
+    "prDIS": "EM",
+    "PolarizationDIS": 0.0,
+    "ProjectileDIS": "electron",
+    "TargetDIS": "proton",
+    "PropagatorCorrection": 0.0,
+    "NCPositivityCharge": None,
+}
+
+
+class TestRunner:
+    # mc^2 < Q2 < mb^2, i.e. nf = 4
+    kins = [dict(x=xgrid[1], Q2=10.0)]
+
+    def run(self, names, **theory_update):
+        obs = {**sx_obs, "observables": {n: self.kins for n in names}}
+        return yadism.run_yadism({**sx_theory, **theory_update}, obs)
+
+    def test_light(self, fake_hell):
+        names = ["F2_total", "FL_total", "F3_total", "F2_bottom"]
+        fo = self.run(names, smallx_res=0)
+        res = self.run(names)
+        pids = br.flavor_basis_pids
+        ig = pids.index(21)
+        nf = 4
+        charges = {1: 1 / 9, 2: 4 / 9, 3: 1 / 9, 4: 4 / 9}
+        for name in names:
+            ofo = fo[name][0].orders
+            ores = res[name][0].orders
+            # no new order is generated: scale variations are not touched
+            assert sorted(ofo) == sorted(ores)
+            for o in ofo:
+                if o != (0, 0, 0, 0):
+                    np.testing.assert_allclose(ores[o][0], ofo[o][0])
+            diff = ores[(0, 0, 0, 0)][0] - ofo[(0, 0, 0, 0)][0]
+            # F3 is not affected and bottom is not active yet
+            if name in ("F3_total", "F2_bottom"):
+                np.testing.assert_allclose(diff, 0.0)
+                continue
+            assert np.abs(diff[ig]).max() > 0
+            # color charge relation and flavor blindness of the resummed part
+            for q in range(1, nf + 1):
+                for pid in (q, -q):
+                    np.testing.assert_allclose(
+                        diff[pids.index(pid)], hell.CF_OVER_CA * diff[ig], rtol=1e-10
+                    )
+            # heavier flavors and the photon are not coupled
+            for pid in (5, -5, 6, -6, 22):
+                np.testing.assert_allclose(diff[pids.index(pid)], 0.0)
+        # the single flavor contribution is weighted by its charge
+        hl = self.run(["F2_charm", "F2_total"])
+        hl_fo = self.run(["F2_charm", "F2_total"], smallx_res=0)
+        d = {
+            n: hl[n][0].orders[(0, 0, 0, 0)][0][ig]
+            - hl_fo[n][0].orders[(0, 0, 0, 0)][0][ig]
+            for n in hl.observables["observables"]
+        }
+        np.testing.assert_allclose(
+            d["F2_charm"], charges[4] / sum(charges.values()) * d["F2_total"]
+        )
+        # matched to the right order with the right coupling
+        fids, nfs, fos, alphas = zip(*fake_hell)
+        assert set(fids) == {hell.C2G, hell.CLG}
+        assert set(nfs) == {nf}
+        assert set(fos) == {1}
+        assert len(set(alphas)) == 1
+        assert 0.2 < alphas[0] < 0.3
+
+    def test_matching_order(self, fake_hell):
+        self.run(["FL_total"], PTO=2, PTODIS=2)
+        assert {c[2] for c in fake_hell} == {2}
+
+    def test_errors(self, fake_hell, monkeypatch):
+        with pytest.raises(ValueError, match="NLO"):
+            self.run(["F2_total"], PTO=0)
+        with pytest.raises(NotImplementedError, match="massive"):
+            self.run(["F2_charm"], FNS="FFNS", NfFF=3)
+        with pytest.raises(NotImplementedError, match="g1"):
+            self.run(["g1_total"])
+        monkeypatch.setattr(hell, "is_active", lambda: False)
+        with pytest.raises(RuntimeError, match="configure"):
+            self.run(["F2_total"])
