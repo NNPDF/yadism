@@ -21,13 +21,9 @@ import tempfile
 import numpy as np
 import pandas as pd
 import yaml
-from eko.couplings import Couplings, couplings_mod_ev
-from eko.io import dictlike, runcards, types
-from eko.matchings import Atlas, nf_default
-from eko.quantities.heavy_quarks import MatchingScales
-
 from . import observable_name as on
 from .esf.result import ESFResult, EXSResult
+from .strong_coupling import StrongCoupling
 
 
 class MaskedPDF:
@@ -98,35 +94,8 @@ class Output(dict):
             output dictionary with all structure functions for all x, Q2, result and error
 
         """
-        new_eko_theory = runcards.Legacy(theory=theory, operator={}).new_theory
-        method = runcards.Legacy.MOD_EV2METHOD.get(theory["ModEv"], theory["ModEv"])
-        method = dictlike.load_enum(types.EvolutionMethod, method)
-        method = couplings_mod_ev(method)
-        masses = [mq**2 for mq, _ in new_eko_theory.heavy.masses]
-        thresholds_ratios = np.power(new_eko_theory.heavy.matching_ratios, 2)
-        sc = Couplings(
-            couplings=new_eko_theory.couplings,
-            order=new_eko_theory.order,
-            method=method,
-            masses=masses,
-            hqm_scheme=new_eko_theory.heavy.masses_scheme,
-            thresholds_ratios=thresholds_ratios.tolist(),
-        )
-        atlas = Atlas(
-            matching_scales=MatchingScales(masses * thresholds_ratios),
-            origin=(theory["Qref"] ** 2, theory["nfref"]),
-        )
-        fns = theory["FNS"]
-        if "FFNS" in fns or "FFN0" in fns:
-            alpha_s = lambda muR: sc.a_s(muR**2, nf_to=theory["NfFF"]) * 4.0 * np.pi
-        elif fns == "ZM-VFNS":
-            alpha_s = (
-                lambda muR: sc.a_s(muR**2, nf_to=nf_default(muR**2, atlas))
-                * 4.0
-                * np.pi
-            )
-        else:
-            raise ValueError(f"Scheme '{fns}' not recognized.")
+        sc = StrongCoupling.from_theory(theory)
+        alpha_s = lambda muR: sc.alpha_s(muR**2)
         alpha_qed = lambda _muR: theory["alphaqed"]
         return self.apply_pdf_alphas_alphaqed_xir_xif(
             lhapdf_like, alpha_s, alpha_qed, theory["XIR"], theory["XIF"]
