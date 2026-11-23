@@ -34,6 +34,40 @@ while the non-singlet coefficient functions, and hence the massless
 :math:`F_3`, are untouched. The resummed kernels couple to the partons exactly
 as their fixed order counterparts, see :doc:`../theory/coeff-funcs`.
 
+Heavy quarks
+------------
+
+The treatment of heavy quarks follows Sec. 2.1 of :cite:`Bonvini:2017ogt`, and
+it provides the ingredients to construct |FONLL| from the usual building
+blocks:
+
+- in a scheme where the heavy quark is not active (|FFNS|) the resummed
+  massive coefficient functions :math:`\Delta_n\tilde c_{a,i}(m)` are added to
+  the heavy quark contribution. For |NC| they read
+
+  .. math::
+      (g_V^2 + g_A^2) \Delta_n\tilde c_{a,i}(m) + g_A^2 \Delta_n\tilde c_{a,i}^{ax}(m)
+
+  where the second term is only relevant for Z exchange and vanishes for
+  massless quarks;
+- the massless limit of the former (FFN0), i.e. the double counting term of
+  |FONLL|, is given by (:eqref:`2.46` of :cite:`Bonvini:2017ogt`)
+
+  .. math::
+      \Delta_n\tilde c_{2,i}(m) &\to \Delta_n c_{2,i}(0) + \Delta_n K_{hi}(m)\\
+      \Delta_n\tilde c_{L,i}(m) &\to \Delta_n c_{L,i}(0)
+
+  where :math:`\Delta_n c_{a,i}(0)` is the massless coefficient function of a
+  single flavor and :math:`\Delta_n K_{hi}` is the resummed matching function
+  of the heavy quark, which depends logarithmically on :math:`m^2/Q^2`;
+- in the scheme where the heavy quark is active and massless the (massless)
+  resummed coefficient functions are computed with one more flavor.
+
+In all cases the coupling and the |HELL| tables refer to the number of active
+flavors of the scheme, and the matching order is the one of each building block
+(e.g. in |FONLL|-B the massive coefficient functions are matched to |NNLO|, and
+everything else to |NLO|).
+
 Implementation
 --------------
 
@@ -69,6 +103,11 @@ Limitations
 - |HELL| tabulates a finite range in :math:`\alpha_s` for each number of
   flavors: kinematic points at too low (or too high) :math:`Q^2` raise an
   error.
-- Only massless coefficient functions are available so far: massive (|FFNS|)
-  and asymptotic (FFN0) heavy quark contributions raise an error.
+- Massive coefficient functions and matching functions can only be matched to
+  |NLO| and |NNLO|.
+- The massive |HELL| tables only cover charm- and bottom-like masses: no
+  resummed contribution is added for the top quark (a warning is logged).
+- Massive |CC| coefficient functions are not available yet and raise an error.
+- The small-x resummation of the intrinsic heavy quark contributions is not
+  included.
 - Polarized structure functions are not available.

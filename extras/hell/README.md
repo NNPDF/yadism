@@ -63,6 +63,8 @@ terms. **The output is then only valid for the `alpha_s` of the theory card.**
 |---|---|
 | `hellx_shim_load(datapath)` | stores the table directory |
 | `hellx_shim_alphas_range(nf, &min, &max)` | `alpha_s` range tabulated for `nf` flavours |
+| `hellx_shim_mass_range(nf, &min, &max)` | heavy-quark masses (GeV) covered by the massive tables for `nf` flavours |
+| `hellx_shim_check_mass(nf, alphas, m/Q)` | `0` if the heavy-quark mass is covered by the massive tables |
 | `hellx_shim_check(id, nf, fo, alphas)` | `0` if the point can be evaluated, else an error code |
 | `hellx_shim_eval(id, nf, fo, alphas, x, m/Q)` | resummed contribution minus its expansion up to the fixed order `fo` (1 = NLO, 2 = NNLO, 3 = N3LO); NaN on invalid input |
 
@@ -77,6 +79,13 @@ all of this beforehand, so that yadism raises a python exception instead.
 One `HELLxnf` object is cached per `nf`; the state is process-global and not
 thread safe.
 
+The massive tables of HELLx are computed for a discrete set of physical charm
+and bottom masses (1.2-1.8 GeV and 4.1-4.95 GeV in HELLx 3.0), and HELLx
+silently extrapolates outside. Moreover HELLx identifies the hard scale with
+its own internal `Q(alpha_s)`, so the mass it looks up is `m/Q * Q(alpha_s)`.
+The shim accepts a heavy quark if this mass lies within the tabulated range, up
+to a tolerance of 20%, and refuses it otherwise (e.g. top).
+
 ## Conventions
 
 - **Coupling**: HELLx takes the physical `alpha_s(Q)`, in the scheme with `nf`
@@ -90,9 +99,15 @@ thread safe.
 ## Status and known limitations
 
 - Implemented: massless `F2` and `FL` (NC and CC), including the single-flavour
-  ("heavylight") contributions.
-- Not yet implemented: massive (FFNS) and asymptotic (FFN0) heavy-quark
-  coefficient functions; requesting them with `smallx_res = 1` raises.
+  ("heavylight") contributions; massive NC `F2` and `FL` (FFNS), with the extra
+  axial contribution for Z exchange, and their massless limit (FFN0), which
+  contains the resummed matching function `Khg`. These are the building blocks
+  of FONLL.
+- Massive coefficient functions and `Khg` can be matched to NLO and NNLO only.
+- No resummed contribution is added for heavy quarks not covered by the massive
+  tables (top): a warning is logged.
+- Not yet implemented: massive CC coefficient functions (requesting them with
+  `smallx_res = 1` raises); intrinsic heavy-quark contributions.
 - Scale variations are not applied to the resummed contribution.
 - `alpha_s` ranges of HELLx 3.0: `nf = 3, 4`: [0.05, 0.35]; `nf = 5`:
   [0.006, 0.29]; `nf = 6`: [0.035, 0.15]. Points outside raise.
