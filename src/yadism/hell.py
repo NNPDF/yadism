@@ -1,0 +1,245 @@
+r"""Bridge to the |HELL| library for small-x (|NLL|) resummation.
+
+This module connects yadism to HELLx, the x-space incarnation of the library
+`HELL <https://www.roma1.infn.it/~bonvini/hell/>`_, which provides the
+resummed contributions to the |DIS| coefficient functions
+:cite:`Bonvini:2016wki,Bonvini:2017ogt`, i.e. the all-order resummed result
+*minus* its expansion up to the fixed order it is matched to.
+
+HELLx is C++ and lives *outside* yadism: the user compiles the thin C shim in
+``extras/hell/`` against their HELLx installation once
+(``HELLX_DIR=... bash extras/hell/build_shim.sh``) and wires it up::
+
+    import yadism
+    import yadism.hell
+
+    yadism.hell.configure(
+        shim="/path/to/yadism/extras/hell/libhellx_shim.so",
+        data="/path/to/HELLx/data",
+    )
+    theory["smallx_res"] = 1  # the physics switch lives in the theory card
+    out = yadism.run_yadism(theory, observables)
+
+Alternatively, if the environment variables ``YADISM_HELL_SHIM`` and
+``YADISM_HELL_DATA`` are set, the bridge is configured at import time.
+
+The *physics* switch is the theory-card field ``smallx_res`` (0 = off, 1 =
+|NLL|); :func:`configure` only wires up the library (paths are process
+configuration, not physics).
+
+Conventions of the functions returned by :func:`evaluate`:
+
+* they are functions of the *physical* :math:`\alpha_s(Q)` (not
+  :math:`a_s = \alpha_s/4\pi`) in the scheme with ``nf`` active flavors, and
+  they are all-order in it: no power of the coupling has to be supplied;
+* only the gluon channel is exposed: the quark (pure singlet) channel is
+  obtained by multiplying with :data:`CF_OVER_CA`;
+* the massless coefficient functions contain a factor ``nf``, as the fixed
+  order light coefficient functions do; the massive ones refer to a single
+  heavy flavor;
+* they are computed at :math:`\mu_F = \mu_R = Q`.
+"""
+
+import ctypes
+import logging
+import math
+import os
+
+from eko import constants
+
+logger = logging.getLogger(__name__)
+
+CF_OVER_CA = constants.CF / constants.CA
+"""Color-charge relation between the quark and the gluon channel."""
+
+# identifiers of the available functions (keep in sync with hellx_shim.cc)
+C2G = 0
+"""Massless :math:`F_2` gluon coefficient function."""
+CLG = 1
+"""Massless :math:`F_L` gluon coefficient function."""
+KHG = 2
+"""Heavy-quark matching function :math:`K_{hg}`."""
+MC2G = 3
+"""Massive |NC| :math:`F_2` gluon coefficient function."""
+MCLG = 4
+"""Massive |NC| :math:`F_L` gluon coefficient function."""
+MC2AXG = 5
+"""Extra axial contribution to the massive |NC| :math:`F_2` gluon coefficient function."""
+MCLAXG = 6
+"""Extra axial contribution to the massive |NC| :math:`F_L` gluon coefficient function."""
+MC2CCG = 7
+"""Massive |CC| :math:`F_2` gluon coefficient function."""
+MCLCCG = 8
+"""Massive |CC| :math:`F_L` gluon coefficient function."""
+MC3CCG = 9
+"""Massive |CC| :math:`F_3` gluon coefficient function."""
+
+_CHECK_MESSAGES = {
+    1: "the HELLx tables for nf={nf} are not available",
+    2: "alpha_s={alphas} is outside the range tabulated by HELLx for nf={nf}",
+    3: "HELLx can not match function {fid} to the fixed order {fo} (1=NLO, 2=NNLO, 3=N3LO)",
+    4: "unknown HELLx function {fid}",
+}
+
+_DSO = None
+_ACTIVE = False
+
+
+def is_active():
+    """Return whether the |HELL| bridge has been wired up.
+
+    Returns
+    -------
+    bool
+        True after a successful :func:`configure`.
+    """
+    return _ACTIVE
+
+
+def _load_shim(shim):
+    """Load the shim library and declare its interface."""
+    dso = ctypes.CDLL(str(shim))
+    dso.hellx_shim_load.argtypes = [ctypes.c_char_p]
+    dso.hellx_shim_load.restype = ctypes.c_int
+    dso.hellx_shim_alphas_range.argtypes = [
+        ctypes.c_int,
+        ctypes.POINTER(ctypes.c_double),
+        ctypes.POINTER(ctypes.c_double),
+    ]
+    dso.hellx_shim_alphas_range.restype = ctypes.c_int
+    dso.hellx_shim_check.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_double,
+    ]
+    dso.hellx_shim_check.restype = ctypes.c_int
+    dso.hellx_shim_eval.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_double,
+        ctypes.c_double,
+        ctypes.c_double,
+    ]
+    dso.hellx_shim_eval.restype = ctypes.c_double
+    return dso
+
+
+def configure(shim, data):
+    """Wire up the HELLx shim.
+
+    Parameters
+    ----------
+    shim : str or os.PathLike
+        path to ``libhellx_shim.so`` (see ``extras/hell/build_shim.sh``)
+    data : str or os.PathLike
+        path to the HELLx data tables (the ``data/`` directory of the HELLx
+        installation)
+    """
+    global _DSO, _ACTIVE  # pylint: disable=global-statement
+    dso = _load_shim(shim)
+    if dso.hellx_shim_load(os.fspath(data).encode()) != 0:
+        raise RuntimeError(f"hell: no HELLx NLL tables found in '{data}'")
+    _DSO = dso
+    _ACTIVE = True
+    logger.info("hell: small-x NLL resummation wired up (data=%s)", data)
+
+
+def _dso():
+    if not _ACTIVE:
+        raise RuntimeError(
+            "hell: small-x resummation requires yadism.hell.configure(shim=..., data=...)"
+        )
+    return _DSO
+
+
+def alphas_range(nf):
+    r"""Return the range of :math:`\alpha_s` tabulated by HELLx.
+
+    Parameters
+    ----------
+    nf : int
+        number of active flavors
+
+    Returns
+    -------
+    tuple(float, float)
+        minimum and maximum value of :math:`\alpha_s`
+    """
+    lo = ctypes.c_double()
+    hi = ctypes.c_double()
+    if _dso().hellx_shim_alphas_range(int(nf), ctypes.byref(lo), ctypes.byref(hi)) != 0:
+        raise ValueError(f"hell: the HELLx tables for nf={nf} are not available")
+    return lo.value, hi.value
+
+
+def check(fid, nf, fo, alphas):
+    r"""Check that HELLx can provide the requested function.
+
+    HELLx terminates the process on invalid input, so everything is checked
+    here beforehand.
+
+    Parameters
+    ----------
+    fid : int
+        function identifier, e.g. :data:`C2G`
+    nf : int
+        number of active flavors
+    fo : int
+        fixed order the resummation is matched to (1 = |NLO|, 2 = |NNLO|,
+        3 = |N3LO|)
+    alphas : float
+        :math:`\alpha_s(Q)`
+
+    Raises
+    ------
+    ValueError
+        if the configuration is not supported
+    """
+    code = _dso().hellx_shim_check(int(fid), int(nf), int(fo), float(alphas))
+    if code != 0:
+        raise ValueError(
+            "hell: "
+            + _CHECK_MESSAGES[code].format(fid=fid, nf=nf, fo=fo, alphas=alphas)
+        )
+
+
+def evaluate(fid, nf, fo, alphas, x, m_Q=0.0):
+    r"""Evaluate a resummed contribution.
+
+    Parameters
+    ----------
+    fid : int
+        function identifier, e.g. :data:`C2G`
+    nf : int
+        number of active flavors
+    fo : int
+        fixed order the resummation is matched to (1 = |NLO|, 2 = |NNLO|,
+        3 = |N3LO|)
+    alphas : float
+        :math:`\alpha_s(Q)`
+    x : float
+        partonic momentum fraction
+    m_Q : float
+        ratio :math:`m/Q` of the heavy quark mass to the hard scale (ignored
+        for massless functions)
+
+    Returns
+    -------
+    float
+        resummed result minus its expansion up to the order ``fo``
+    """
+    res = _DSO.hellx_shim_eval(fid, nf, fo, alphas, x, m_Q)
+    if math.isnan(res):
+        # give a meaningful error (and never propagate NaNs silently)
+        check(fid, nf, fo, alphas)
+        raise ValueError(f"hell: can not evaluate function {fid} at x={x}")
+    return res
+
+
+# automatic wiring at import
+_env_shim = os.environ.get("YADISM_HELL_SHIM")
+_env_data = os.environ.get("YADISM_HELL_DATA")
+if _env_shim and _env_data:  # pragma: no cover - environment dependent
+    configure(_env_shim, _env_data)
