@@ -32,8 +32,29 @@ class FakeDSO:
             return 3
         return 0
 
+    @staticmethod
+    def hellx_shim_mass_range(nf, lo, hi):
+        if not 3 <= nf <= 5:
+            return 1
+        lo._obj.value = 1.2
+        hi._obj.value = 5.0
+        return 0
+
+    @staticmethod
+    def hellx_shim_check_mass(nf, alphas, m_Q):
+        """Pretend Q = 10 GeV."""
+        if not 3 <= nf <= 5:
+            return 1
+        if not 0.1 <= alphas <= 0.3:
+            return 2
+        if not 1.2 <= m_Q * 10.0 <= 5.0:
+            return 5
+        return 0
+
     def hellx_shim_eval(self, fid, nf, fo, alphas, x, m_Q):
         if self.hellx_shim_check(fid, nf, fo, alphas) != 0 or not 0 < x <= 1:
+            return math.nan
+        if fid >= 2 and self.hellx_shim_check_mass(nf, alphas, m_Q) != 0:
             return math.nan
         return alphas * nf / x
 
@@ -96,3 +117,27 @@ def test_evaluate(fake_hell):
         hell.evaluate(hell.CLG, 4, 2, 0.5, 0.5)
     with pytest.raises(ValueError, match="x=2"):
         hell.evaluate(hell.CLG, 4, 2, 0.2, 2.0)
+
+
+def test_mass(fake_hell):
+    assert hell.mass_range(4) == (1.2, 5.0)
+    with pytest.raises(ValueError, match="nf=6"):
+        hell.mass_range(6)
+    # charm and bottom are there, top is not
+    assert hell.has_mass(4, 0.2, 0.15)
+    assert hell.has_mass(4, 0.2, 0.45)
+    assert not hell.has_mass(4, 0.2, 17.3)
+    hell.check(hell.MC2G, 4, 2, 0.2, 0.15)
+    with pytest.raises(ValueError, match="m/Q=17.3"):
+        hell.check(hell.MC2G, 4, 2, 0.2, 17.3)
+    # the fixed order is checked first
+    with pytest.raises(ValueError, match="fixed order 3"):
+        hell.check(hell.KHG, 4, 3, 0.2, 17.3)
+    # no massive tables
+    with pytest.raises(ValueError, match="nf=6"):
+        hell.check(hell.MC2G, 6, 2, 0.2, 0.15)
+    assert hell.evaluate(hell.MCLG, 4, 2, 0.2, 0.5, 0.15) == pytest.approx(1.6)
+    with pytest.raises(ValueError, match="m/Q=17.3"):
+        hell.evaluate(hell.MCLG, 4, 2, 0.2, 0.5, 17.3)
+    # massless functions do not care about the mass
+    assert hell.evaluate(hell.CLG, 4, 2, 0.2, 0.5, 17.3) == pytest.approx(1.6)

@@ -132,12 +132,6 @@ class Combiner:
 
             heavy_comps[sfh] = Component(sfh)
 
-            if self.smallx:
-                raise NotImplementedError(
-                    "Small-x resummation of massive coefficient functions"
-                    " is not available yet"
-                )
-
             # calculate only the contribution corresponding to the observable
             # i.e. charm for F_charm, bottom for F_bottom. In the case of
             # F_total (if hq=0), sum over all massive contributions.
@@ -162,6 +156,14 @@ class Combiner:
                 )
             else:
                 heavy_comps[sfh].extend(heavy.kernels.generate(self.esf, nf, ihq=sfh))
+
+            if self.smallx:
+                generate_smallx = (
+                    smallx.kernels.generate_heavy_asy
+                    if "FFN0" in self.scheme
+                    else smallx.kernels.generate_heavy
+                )
+                heavy_comps[sfh].extend(generate_smallx(self.esf, nf, ihq=sfh))
 
             comps.append(heavy_comps[sfh])
         return comps

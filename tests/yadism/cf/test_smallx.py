@@ -37,18 +37,22 @@ class MockESF:
 
 def fake_evaluate(fid, nf, fo, alphas, x, m_Q=0.0):
     """Recognizable fake: encodes all arguments."""
-    return (fid + 1) * nf * fo * alphas / x
+    return (fid + 1) * nf * fo * alphas / x * (1.0 + m_Q)
 
 
 @pytest.fixture
 def fake_hell(monkeypatch):
     calls = []
 
-    def fake_check(fid, nf, fo, alphas):
+    def fake_check(fid, nf, fo, alphas, m_Q=None):
         calls.append((fid, nf, fo, alphas))
         if alphas > 0.3:
             raise ValueError("hell: alpha_s out of range")
+        if fid > hell.CLG and fo > 2:
+            raise ValueError("hell: fixed order not available")
 
+    # only charm- and bottom-like masses are available
+    monkeypatch.setattr(hell, "has_mass", lambda _nf, _as, m_Q: m_Q < 10.0)
     monkeypatch.setattr(hell, "check", fake_check)
     monkeypatch.setattr(hell, "evaluate", fake_evaluate)
     monkeypatch.setattr(hell, "is_active", lambda: True)
@@ -121,6 +125,65 @@ def test_generate_light(fake_hell):
     assert sxker.generate_light(MockESF("F3_light"), nf, light) == []
     with pytest.raises(NotImplementedError, match="g1"):
         sxker.generate_light(MockESF("g1_light"), nf, light)
+
+
+def test_heavy_channels(fake_hell):
+    nf = 3
+    m2hq = 2.0
+    z = 0.01
+    for kind, fid, fid_ax in (
+        ("F2", hell.MC2G, hell.MC2AXG),
+        ("FL", hell.MCLG, hell.MCLAXG),
+    ):
+        esf = MockESF(f"{kind}_charm", x=1e-3, Q2=10.0)
+        m_Q = np.sqrt(m2hq / 10.0)
+        vv = fake_evaluate(fid, nf, 2, ALPHAS, z, m_Q)
+        ax = fake_evaluate(fid_ax, nf, 2, ALPHAS, z, m_Q)
+        for cls, ref in (
+            (sxpc.GluonVV, vv),
+            (sxpc.GluonAA, vv + ax),
+            (sxpc.SingletVV, hell.CF_OVER_CA * vv),
+            (sxpc.SingletAA, hell.CF_OVER_CA * (vv + ax)),
+        ):
+            obj = cls(esf, nf, m2hq=m2hq)
+            assert not obj.allow_scale_variations
+            np.testing.assert_allclose(obj[0]().reg(z, []), ref)
+            for o in (1, 2, 3):
+                assert obj[o]() is None
+        assert (
+            ker.Kernel({21: 1.0}, sxpc.GluonAA(esf, nf, m2hq=m2hq)).channel == "gluon"
+        )
+        assert (
+            ker.Kernel({1: 1.0}, sxpc.SingletVV(esf, nf, m2hq=m2hq)).channel
+            == "singlet"
+        )
+        # below the hadronic threshold x > Q2/(Q2 + 4m2) there is nothing
+        below = MockESF(f"{kind}_charm", x=0.6, Q2=10.0)
+        rsl = sxpc.GluonVV(below, nf, m2hq=m2hq)[0]()
+        assert rsl.reg is None and rsl.sing is None and rsl.loc is None
+        # massive coefficient functions can not be matched to N3LO
+        with pytest.raises(ValueError, match="Q2=10.0"):
+            sxpc.GluonVV(MockESF(f"{kind}_charm", x=1e-3, pto=3), nf, m2hq=m2hq)[0]()
+
+
+def test_asy_channels(fake_hell):
+    nf = 3
+    m2hq = 2.0
+    z = 0.01
+    m_Q = np.sqrt(m2hq / 10.0)
+    c2 = fake_evaluate(hell.C2G, nf, 2, ALPHAS, z, m_Q) / nf
+    cl = fake_evaluate(hell.CLG, nf, 2, ALPHAS, z, m_Q) / nf
+    khg = fake_evaluate(hell.KHG, nf, 2, ALPHAS, z, m_Q)
+    # F2: single flavor massless + matching, FL: single flavor massless
+    for kind, ref in (("F2", c2 + khg), ("FL", cl)):
+        # there is no threshold in the massless limit
+        esf = MockESF(f"{kind}_charm", x=0.6, Q2=10.0)
+        g = sxpc.AsyGluon(esf, nf, m2hq=m2hq)
+        s = sxpc.AsySinglet(esf, nf, m2hq=m2hq)
+        np.testing.assert_allclose(g[0]().reg(z, []), ref)
+        np.testing.assert_allclose(s[0]().reg(z, []), hell.CF_OVER_CA * ref)
+        assert ker.Kernel({21: 1.0}, g).channel == "gluon"
+        assert ker.Kernel({1: 1.0}, s).channel == "singlet"
 
 
 sx_theory = {
@@ -213,10 +276,72 @@ class TestRunner:
     def test_errors(self, fake_hell, monkeypatch):
         with pytest.raises(ValueError, match="NLO"):
             self.run(["F2_total"], PTO=0)
-        with pytest.raises(NotImplementedError, match="massive"):
-            self.run(["F2_charm"], FNS="FFNS", NfFF=3)
+        with pytest.raises(NotImplementedError, match="CC"):
+            obs = {**sx_obs, "prDIS": "CC", "observables": {"F2_charm": self.kins}}
+            yadism.run_yadism({**sx_theory, "FNS": "FFNS", "NfFF": 3}, obs)
         with pytest.raises(NotImplementedError, match="g1"):
             self.run(["g1_total"])
         monkeypatch.setattr(hell, "is_active", lambda: False)
         with pytest.raises(RuntimeError, match="configure"):
             self.run(["F2_total"])
+
+    def diff(self, names, **theory_update):
+        """Compute the resummed contribution to the gluon and the quarks."""
+        res = self.run(names, **theory_update)
+        fo = self.run(names, **theory_update, smallx_res=0)
+        out = {}
+        for name in names:
+            ores = res[name][0].orders
+            ofo = fo[name][0].orders
+            assert sorted(ofo) == sorted(ores)
+            for o in ofo:
+                if o != (0, 0, 0, 0):
+                    np.testing.assert_allclose(ores[o][0], ofo[o][0])
+            out[name] = ores[(0, 0, 0, 0)][0] - ofo[(0, 0, 0, 0)][0]
+        return out
+
+    def test_heavy(self, fake_hell):
+        pids = br.flavor_basis_pids
+        ig = pids.index(21)
+        names = ["F2_charm", "FL_charm", "F3_charm", "F2_bottom", "F2_top", "F2_light"]
+        for fns, fids in (
+            ("FFNS", {hell.MC2G, hell.MCLG}),
+            ("FFN0", {hell.C2G, hell.CLG, hell.KHG}),
+        ):
+            fake_hell.clear()
+            d = self.diff(names, FNS=fns, NfFF=3, PTO=2)
+            for name in ("F2_charm", "FL_charm", "F2_bottom", "F2_light"):
+                assert np.abs(d[name][ig]).max() > 0
+                # only the 3 light flavors are active
+                for q in (1, 2, 3):
+                    for pid in (q, -q):
+                        np.testing.assert_allclose(
+                            d[name][pids.index(pid)],
+                            hell.CF_OVER_CA * d[name][ig],
+                            rtol=1e-10,
+                        )
+                for pid in (4, -4, 5, -5, 6, -6, 22):
+                    np.testing.assert_allclose(d[name][pids.index(pid)], 0.0)
+            # F3 is not affected, top is not available
+            np.testing.assert_allclose(d["F3_charm"], 0.0)
+            np.testing.assert_allclose(d["F2_top"], 0.0)
+            # no axial coupling for the photon, F2_light calls the massless one
+            assert {c[0] for c in fake_hell} == fids | {hell.C2G}
+            assert {c[1] for c in fake_hell} == {3}
+            assert {c[2] for c in fake_hell} == {2}
+        # the total is the sum of all (available) parts
+        names = ["F2_total", "F2_light", "F2_charm", "F2_bottom"]
+        d = self.diff(names, FNS="FFNS", NfFF=3, PTO=2)
+        np.testing.assert_allclose(
+            d["F2_total"], d["F2_light"] + d["F2_charm"] + d["F2_bottom"]
+        )
+
+    def test_heavy_axial(self, fake_hell):
+        """With a Z boson also the axial contributions are there."""
+        obs = {**sx_obs, "prDIS": "NC", "observables": {"FL_charm": self.kins}}
+        yadism.run_yadism({**sx_theory, "FNS": "FFNS", "NfFF": 3, "PTO": 2}, obs)
+        assert {c[0] for c in fake_hell} == {hell.MCLG, hell.MCLAXG}
+
+    def test_heavy_n3lo(self, fake_hell):
+        with pytest.raises(ValueError, match="fixed order"):
+            self.run(["F2_charm"], FNS="FFNS", NfFF=3, PTO=2, PTODIS=3)
