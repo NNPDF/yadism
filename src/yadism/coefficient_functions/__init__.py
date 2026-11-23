@@ -3,7 +3,7 @@
 import numpy as np
 from eko.matchings import nf_default
 
-from . import asy, heavy, intrinsic, kernels, light
+from . import asy, heavy, intrinsic, kernels, light, smallx
 from .partonic_channel import EmptyPartonicChannel
 
 
@@ -44,6 +44,7 @@ class Combiner:
         self.target = esf.info.target
         self.scheme = esf.info.scheme
         self.fonllparts = esf.info.fonllparts
+        self.smallx = smallx.kernels.is_active(esf)
 
     def collect(self):
         """Collect all kernels."""
@@ -68,6 +69,9 @@ class Combiner:
         comp = Component(0)
         # light does not contain any mass effects and so is just always there
         comp.extend(light.kernels.generate(self.esf, nf))
+        # the resummed contributions couple as the fixed order ones
+        if self.smallx:
+            comp.extend(smallx.kernels.generate_light(self.esf, nf, comp))
         # instead missing encodes mass effects and so we need to fork:
         for ihq in range(nf + 1, 7):
             if masses[ihq]:
@@ -96,6 +100,10 @@ class Combiner:
         if hq < nf or (hq == nf and not masses[hq]):
             heavylight = Component(hq)
             heavylight.extend(kernels.generate_single_flavor_light(self.esf, nf, hq))
+            if self.smallx:
+                heavylight.extend(
+                    smallx.kernels.generate_light(self.esf, nf, heavylight)
+                )
             comps.append(heavylight)
 
         return comps
@@ -123,6 +131,12 @@ class Combiner:
                 continue
 
             heavy_comps[sfh] = Component(sfh)
+
+            if self.smallx:
+                raise NotImplementedError(
+                    "Small-x resummation of massive coefficient functions"
+                    " is not available yet"
+                )
 
             # calculate only the contribution corresponding to the observable
             # i.e. charm for F_charm, bottom for F_bottom. In the case of

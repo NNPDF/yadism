@@ -31,12 +31,13 @@ from eko import matchings
 from eko.interpolation import InterpolatorDispatcher, XGrid
 from eko.quantities.heavy_quarks import MatchingScales
 
-from . import log, observable_name
+from . import hell, log, observable_name
 from .coefficient_functions.coupling_constants import CouplingConstants
 from .esf import scale_variations as sv
 from .input import compatibility
 from .output import Output
 from .sf import StructureFunction as SF
+from .strong_coupling import StrongCoupling
 from .xs import CrossSection as XS
 
 logger = logging.getLogger(__name__)
@@ -107,6 +108,27 @@ class Runner:
             activate_fact=new_theory["FactScaleVar"],
         )
 
+        # small-x resummation: the resummed coefficient functions are not
+        # polynomial in the strong coupling, so we need to compute it here
+        smallx_res = new_theory.get("smallx_res", 0)
+        strong_coupling = None
+        if smallx_res:
+            if not hell.is_active():
+                raise RuntimeError(
+                    "smallx_res > 0 requires yadism.hell.configure(...) before running"
+                )
+            if pto < 1:
+                raise ValueError(
+                    "Small-x resummation has to be matched at least to NLO (PTODIS >= 1)"
+                )
+            if pto >= 3:
+                logger.warning(
+                    "Small-x resummation is performed in the Q0MSbar scheme, which differs"
+                    " from MSbar starting from N3LO: N3LO+NLL results are in a mixed scheme."
+                )
+            strong_coupling = StrongCoupling.from_theory(theory)
+        logger.info("Small-x resummation: %s", "NLL" if smallx_res else "off")
+
         # Initialize structure functions
         masses = np.power([new_theory["mc"], new_theory["mb"], new_theory["mt"]], 2)
         thresholds_ratios = np.power(
@@ -120,6 +142,7 @@ class Runner:
             ),
             coupling_constants=coupling_constants,
             sv_manager=sv_manager,
+            strong_coupling=strong_coupling,
         )
         
         # The n3lo_cf_variations are ordered as (C2g, C2q, CLg, CLq)
@@ -142,6 +165,7 @@ class Runner:
             M2target=theory["MP"] ** 2,
             fonllparts=new_theory["FONLLParts"],
             n3lo_cf_variation=theory["n3lo_cf_variation"],
+            smallx_res=smallx_res,
         )
         logger.info(
             "PTO: %d, PTO@evolution: %d, process: %s",

@@ -153,8 +153,12 @@ class EvaluatedStructureFunction:
                 ker_orders.append(((o, 0, 0, 0), (partons, val, err)))
 
             # apply scale variations
+            # deny any scale variation for contributions not polynomial in
+            # the coupling (e.g. small-x resummation)
+            if not getattr(cfe.coeff, "allow_scale_variations", True):
+                pass
             # deny factorization scale variation for intrinsic
-            if cfe.channel != "intrinsic":
+            elif cfe.channel != "intrinsic":
                 ker_orders.extend(
                     sv_manager.apply_common_scale_variations(ker_orders, cfc.nf)
                 )
