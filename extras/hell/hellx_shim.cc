@@ -33,6 +33,14 @@ namespace {
 std::string g_datapath;
 std::map<int, HELLx::HELLxnf*> g_cache;
 std::map<int, std::pair<double, double> > g_range;
+// heavy-quark masses [GeV] covered by the massive tables (empty range if
+// there are no massive tables for that nf)
+std::map<int, std::pair<double, double> > g_mass_range;
+
+// The massive tables are computed for a discrete set of physical charm and
+// bottom masses, and HELLx silently extrapolates outside: a mass is accepted
+// if it lies within the tabulated range, up to this tolerance factor.
+const double kMassTolerance = 1.2;
 
 const double kNaN = std::numeric_limits<double>::quiet_NaN();
 
@@ -52,6 +60,39 @@ enum Id {
 
 bool is_massless(int id) { return id == C2G || id == CLG; }
 
+// file-name tag of alpha_s, as in HELLx
+std::string sas(double as) {
+  std::ostringstream os;
+  if (as < 0.01) os << "000" << int(1000 * as);
+  else if (as < 0.1) os << "00" << int(1000 * as);
+  else if (as < 1.) os << "0" << int(1000 * as);
+  else os << int(1000 * as);
+  return os.str();
+}
+
+// Read the heavy-quark masses of the massive tables for nf flavours from
+// the table at the alpha_s value `as`.  The layout of a table is
+//   version Np1 Np2 x_min x_mid x_max Nmass Q
+// followed, for each mass, by m/Q and 8 columns of Np1+Np2 entries.
+std::pair<double, double> read_mass_range(int nf, double as) {
+  std::ostringstream name;
+  name << g_datapath << "/NLL/xtableCm_NLL_nf" << nf << "_alphas" << sas(as) << ".table";
+  std::ifstream f(name.str().c_str());
+  std::string vers;
+  int np1, np2, nmass;
+  double xmin, xmid, xmax, Q, mQ, tmp;
+  double lo = 1., hi = 0.;
+  if (!(f >> vers >> np1 >> np2 >> xmin >> xmid >> xmax >> nmass >> Q))
+    return std::make_pair(lo, hi);
+  for (int m = 0; m < nmass; m++) {
+    if (!(f >> mQ)) return std::make_pair(1., 0.);
+    for (int i = 0; i < 8 * (np1 + np2); i++) f >> tmp;
+    if (m == 0 || mQ * Q < lo) lo = mQ * Q;
+    if (m == 0 || mQ * Q > hi) hi = mQ * Q;
+  }
+  return std::make_pair(lo, hi);
+}
+
 // Return the cached HELLxnf object for nf flavours (NULL if it cannot
 // be constructed without HELLx killing the process).
 HELLx::HELLxnf* get(int nf) {
@@ -69,6 +110,7 @@ HELLx::HELLxnf* get(int nf) {
   std::vector<double> as;
   p->GetAvailableAlphas(as);
   g_range[nf] = std::make_pair(as.front(), as.back());
+  g_mass_range[nf] = read_mass_range(nf, as.front());
   g_cache[nf] = p;
   return p;
 }
@@ -99,6 +141,32 @@ int hellx_shim_alphas_range(int nf, double* as_min, double* as_max) {
   return 0;
 }
 
+// Heavy-quark masses [GeV] covered by the massive tables for nf flavours.
+// Returns 0 on success, 1 if there are no massive tables.
+int hellx_shim_mass_range(int nf, double* m_min, double* m_max) {
+  if (!get(nf)) return 1;
+  if (g_mass_range[nf].first > g_mass_range[nf].second) return 1;
+  *m_min = g_mass_range[nf].first;
+  *m_max = g_mass_range[nf].second;
+  return 0;
+}
+
+// Check whether the massive functions can be evaluated for the heavy quark
+// with m/Q = mQ.  HELLx identifies the hard scale with its own internal
+// Q(alpha_s) (a fixed two-loop running), so the mass it actually looks up
+// in the tables is mQ * Q(alpha_s).  Return codes: 0 ok, 1 no massive
+// tables for nf, 2 alpha_s out of range, 5 mass not covered by the tables.
+int hellx_shim_check_mass(int nf, double as, double mQ) {
+  if (!get(nf)) return 1;
+  if (g_mass_range[nf].first > g_mass_range[nf].second) return 1;
+  if (!(as >= g_range[nf].first && as <= g_range[nf].second)) return 2;
+  const double m = mQ * HELLx::Qofalphas(as, nf);
+  if (!(m >= g_mass_range[nf].first / kMassTolerance &&
+        m <= g_mass_range[nf].second * kMassTolerance))
+    return 5;
+  return 0;
+}
+
 // Check whether (id, nf, fo, as) can be evaluated.  Return codes:
 //  0 ok, 1 tables for nf not available, 2 alpha_s out of range,
 //  3 unsupported matching order, 4 unknown id.
@@ -118,10 +186,12 @@ int hellx_shim_check(int id, int nf, int fo, double as) {
 //  * mQ = m/Q is the heavy-quark mass over the hard scale (ignored by
 //    the massless coefficient functions);
 //  * the quark (pure-singlet) counterparts are CF/CA times the gluon.
-// Returns NaN for any input HELLx would not survive.
+// Returns NaN for any input HELLx would not survive, or would silently
+// extrapolate (heavy-quark mass outside the tables).
 double hellx_shim_eval(int id, int nf, int fo, double as, double x, double mQ) {
   if (hellx_shim_check(id, nf, fo, as) != 0) return kNaN;
   if (!(x > 0. && x <= 1.)) return kNaN;
+  if (!is_massless(id) && hellx_shim_check_mass(nf, as, mQ) != 0) return kNaN;
   HELLx::HELLxnf* h = g_cache[nf];
   const HELLx::Order o = static_cast<HELLx::Order>(fo);
   switch (id) {

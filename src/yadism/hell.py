@@ -79,6 +79,7 @@ _CHECK_MESSAGES = {
     2: "alpha_s={alphas} is outside the range tabulated by HELLx for nf={nf}",
     3: "HELLx can not match function {fid} to the fixed order {fo} (1=NLO, 2=NNLO, 3=N3LO)",
     4: "unknown HELLx function {fid}",
+    5: "the heavy quark mass (m/Q={m_Q}) is not covered by the HELLx tables for nf={nf}",
 }
 
 _DSO = None
@@ -114,6 +115,14 @@ def _load_shim(shim):
         ctypes.c_double,
     ]
     dso.hellx_shim_check.restype = ctypes.c_int
+    dso.hellx_shim_mass_range.argtypes = dso.hellx_shim_alphas_range.argtypes
+    dso.hellx_shim_mass_range.restype = ctypes.c_int
+    dso.hellx_shim_check_mass.argtypes = [
+        ctypes.c_int,
+        ctypes.c_double,
+        ctypes.c_double,
+    ]
+    dso.hellx_shim_check_mass.restype = ctypes.c_int
     dso.hellx_shim_eval.argtypes = [
         ctypes.c_int,
         ctypes.c_int,
@@ -174,7 +183,50 @@ def alphas_range(nf):
     return lo.value, hi.value
 
 
-def check(fid, nf, fo, alphas):
+def mass_range(nf):
+    r"""Return the range of heavy quark masses tabulated by HELLx.
+
+    Parameters
+    ----------
+    nf : int
+        number of active flavors
+
+    Returns
+    -------
+    tuple(float, float)
+        minimum and maximum heavy quark mass in GeV
+    """
+    lo = ctypes.c_double()
+    hi = ctypes.c_double()
+    if _dso().hellx_shim_mass_range(int(nf), ctypes.byref(lo), ctypes.byref(hi)) != 0:
+        raise ValueError(f"hell: no massive HELLx tables are available for nf={nf}")
+    return lo.value, hi.value
+
+
+def has_mass(nf, alphas, m_Q):
+    r"""Check whether HELLx covers a heavy quark mass.
+
+    The massive tables of HELLx are computed for a set of physical charm and
+    bottom masses only, e.g. the top quark is not available.
+
+    Parameters
+    ----------
+    nf : int
+        number of active flavors
+    alphas : float
+        :math:`\alpha_s(Q)`
+    m_Q : float
+        ratio :math:`m/Q` of the heavy quark mass to the hard scale
+
+    Returns
+    -------
+    bool
+        is the heavy quark available?
+    """
+    return _dso().hellx_shim_check_mass(int(nf), float(alphas), float(m_Q)) != 5
+
+
+def check(fid, nf, fo, alphas, m_Q=None):
     r"""Check that HELLx can provide the requested function.
 
     HELLx terminates the process on invalid input, so everything is checked
@@ -191,6 +243,9 @@ def check(fid, nf, fo, alphas):
         3 = |N3LO|)
     alphas : float
         :math:`\alpha_s(Q)`
+    m_Q : float or None
+        ratio :math:`m/Q` of the heavy quark mass to the hard scale, to be
+        given for the massive functions
 
     Raises
     ------
@@ -198,10 +253,14 @@ def check(fid, nf, fo, alphas):
         if the configuration is not supported
     """
     code = _dso().hellx_shim_check(int(fid), int(nf), int(fo), float(alphas))
+    if code == 0 and m_Q is not None:
+        code = _DSO.hellx_shim_check_mass(int(nf), float(alphas), float(m_Q))
     if code != 0:
         raise ValueError(
             "hell: "
-            + _CHECK_MESSAGES[code].format(fid=fid, nf=nf, fo=fo, alphas=alphas)
+            + _CHECK_MESSAGES[code].format(
+                fid=fid, nf=nf, fo=fo, alphas=alphas, m_Q=m_Q
+            )
         )
 
 
@@ -233,7 +292,7 @@ def evaluate(fid, nf, fo, alphas, x, m_Q=0.0):
     res = _DSO.hellx_shim_eval(fid, nf, fo, alphas, x, m_Q)
     if math.isnan(res):
         # give a meaningful error (and never propagate NaNs silently)
-        check(fid, nf, fo, alphas)
+        check(fid, nf, fo, alphas, None if fid in (C2G, CLG) else m_Q)
         raise ValueError(f"hell: can not evaluate function {fid} at x={x}")
     return res
 
