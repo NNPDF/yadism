@@ -108,6 +108,9 @@
 .. |FONLL| replace::
    :abbr:`FONLL (Fixed Order Next to Leading Log - not true, just an historic name)`
 
+.. |HELL| replace::
+   :abbr:`HELL (High-Energy Large Logarithms)`
+
 .. |RSL| replace::
    :abbr:`RSL (Regular - Singular - Local)`
 

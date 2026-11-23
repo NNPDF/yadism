@@ -1,0 +1,99 @@
+# Small-x (NLL) resummation in yadism via HELLx
+
+This directory contains the glue between yadism and **HELLx**, the x-space
+incarnation of the [HELL](https://www.roma1.infn.it/~bonvini/hell/) library,
+which provides the small-x resummed contributions to the DIS coefficient
+functions (arXiv:1607.02153, arXiv:1708.07510). HELLx is C++ and is **not
+shipped with yadism**: the user compiles the thin C shim in this directory
+against their own HELLx installation once, and yadism loads the resulting
+shared library at runtime.
+
+## Building the shim
+
+Download HELLx (code and data tables, version 3.0) from the HELL web page, then
+
+```sh
+HELLX_DIR=/path/to/HELLx bash extras/hell/build_shim.sh
+```
+
+`HELLX_DIR` must contain the HELLx source tree (`include/hell-x.hh`,
+`src/*.cc`), which is compiled here with `-fPIC`. The result is
+`extras/hell/libhellx_shim.so`; the data tables are expected in
+`$HELLX_DIR/data` (the path is passed at runtime, see below).
+
+## Usage
+
+The interface has two independent switches:
+
+1. **the physics switch** is the theory-card field `smallx_res` (`0` = off,
+   `1` = NLL resummation). It defaults to `0`, so existing runcards are
+   unaffected;
+2. **the library wiring** (paths) is process configuration done through
+   `yadism.hell.configure`.
+
+```python
+import yadism
+import yadism.hell
+
+yadism.hell.configure(
+    shim="/path/to/yadism/extras/hell/libhellx_shim.so",
+    data="/path/to/HELLx/data",
+)
+
+theory["smallx_res"] = 1
+out = yadism.run_yadism(theory, observables)
+```
+
+Alternatively, set the environment variables `YADISM_HELL_SHIM` and
+`YADISM_HELL_DATA`: the bridge is then configured when `yadism.hell` is
+imported.
+
+The resummation is matched to the order of the coefficient functions
+(`PTODIS`): NLO+NLL, NNLO+NLL and (massless only) N3LO+NLL.
+
+Since the resummed contribution is not polynomial in the strong coupling,
+yadism computes `alpha_s(Q^2)` from the theory card (keys `alphas`, `Qref`,
+`nfref`, `ModEv`, masses and thresholds, as used by eko) and stores the
+resummed contribution, coupling included, together with the `O(alpha_s^0)`
+terms. **The output is then only valid for the `alpha_s` of the theory card.**
+
+## The C shim (`hellx_shim.cc`)
+
+| symbol | role |
+|---|---|
+| `hellx_shim_load(datapath)` | stores the table directory |
+| `hellx_shim_alphas_range(nf, &min, &max)` | `alpha_s` range tabulated for `nf` flavours |
+| `hellx_shim_check(id, nf, fo, alphas)` | `0` if the point can be evaluated, else an error code |
+| `hellx_shim_eval(id, nf, fo, alphas, x, m/Q)` | resummed contribution minus its expansion up to the fixed order `fo` (1 = NLO, 2 = NNLO, 3 = N3LO); NaN on invalid input |
+
+`id` selects the function (see `yadism/hell.py`): massless `C2g`, `CLg`; the
+matching function `Khg`; massive NC `MC2g`, `MCLg` and their extra axial parts;
+massive CC `MC2CCg`, `MCLCCg`, `MC3CCg`. Only the gluon channel is exposed, the
+quark (pure-singlet) one being `CF/CA` times the gluon.
+
+HELLx terminates the process on invalid input (unsupported order, `alpha_s`
+outside the tables, `nf` outside [3,6], missing info files). The shim checks
+all of this beforehand, so that yadism raises a python exception instead.
+One `HELLxnf` object is cached per `nf`; the state is process-global and not
+thread safe.
+
+## Conventions
+
+- **Coupling**: HELLx takes the physical `alpha_s(Q)`, in the scheme with `nf`
+  active flavours, and is all-order in it.
+- **Normalisation**: the massless functions contain a factor `nf`, exactly as
+  yadism's fixed-order light gluon and pure-singlet coefficient functions, so
+  the resummed kernels inherit the parton weights of the fixed-order ones.
+- **Scales**: `mu_F = mu_R = Q` only.
+- **Scheme**: Q0MSbar, which coincides with MSbar up to NNLO.
+
+## Status and known limitations
+
+- Implemented: massless `F2` and `FL` (NC and CC), including the single-flavour
+  ("heavylight") contributions.
+- Not yet implemented: massive (FFNS) and asymptotic (FFN0) heavy-quark
+  coefficient functions; requesting them with `smallx_res = 1` raises.
+- Scale variations are not applied to the resummed contribution.
+- `alpha_s` ranges of HELLx 3.0: `nf = 3, 4`: [0.05, 0.35]; `nf = 5`:
+  [0.006, 0.29]; `nf = 6`: [0.035, 0.15]. Points outside raise.
+- N3LO+NLL is in a mixed MSbar/Q0MSbar scheme (yadism logs a warning).

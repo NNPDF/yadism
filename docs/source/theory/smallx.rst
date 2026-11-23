@@ -1,0 +1,74 @@
+Small-x resummation
+===================
+
+At small :math:`x` the perturbative coefficient functions are logarithmically
+enhanced, :math:`\alpha_s^k \ln^{j}(1/x)/x`, and the fixed order expansion
+becomes unstable. These logarithms can be resummed to all orders, and yadism
+can include the |NLL| resummation of the |DIS| coefficient functions
+:cite:`Bonvini:2016wki,Bonvini:2017ogt` as provided by the external library
+|HELL| (see :mod:`yadism.hell` and ``extras/hell/README.md`` on how to connect
+the library).
+
+Matching to fixed order
+-----------------------
+
+The resummed result is matched additively to the fixed order: for a
+calculation at :math:`\text{N}^n\text{LO}` we add
+
+.. math::
+    \Delta_n C_{a,i}(x, \alpha_s) = C_{a,i}^{\rm res}(x, \alpha_s)
+    - \sum_{k=1}^{n} \alpha_s^k C_{a,i}^{{\rm res},(k)}(x)
+
+i.e. the resummed coefficient function minus its expansion up to the order of
+the calculation (:eqref:`2.11` of :cite:`Bonvini:2017ogt`). The matching order
+:math:`n` is the one of the coefficient functions (``PTODIS``).
+
+At |NLL| only the singlet sector is affected: the resummation contributes to
+the gluon and to the pure singlet quark channel of :math:`F_2` and :math:`F_L`,
+which are related by the color-charge relation
+
+.. math::
+    \Delta_n C_{a,q} = \frac{C_F}{C_A} \Delta_n C_{a,g}
+
+while the non-singlet coefficient functions, and hence the massless
+:math:`F_3`, are untouched. The resummed kernels couple to the partons exactly
+as their fixed order counterparts, see :doc:`../theory/coeff-funcs`.
+
+Implementation
+--------------
+
+The resummed contribution depends on :math:`\alpha_s(Q^2)` to all orders, so
+it can not be stored as the coefficient of a power of the coupling. Instead,
+yadism computes the running coupling from the theory card
+(:class:`yadism.strong_coupling.StrongCoupling`), in the scheme with the number
+of active flavors of the coefficient function, and stores
+:math:`\Delta_n C_{a,i}(x, \alpha_s(Q^2))` together with the
+:math:`\mathcal{O}(\alpha_s^0)` contributions.
+
+.. warning::
+
+    As a consequence, an output computed with ``smallx_res = 1`` is only valid
+    for the strong coupling of the theory card it has been computed with, and
+    the coupling can not be changed when applying |PDF| (or in the PineAPPL
+    grid).
+
+The resummation is activated by the theory card entry ``smallx_res``:
+
+- ``0`` (default): no resummation,
+- ``1``: |NLL| resummation.
+
+Limitations
+-----------
+
+- |HELL| provides the resummation at :math:`\mu_F = \mu_R = Q` only: scale
+  variations are **not** applied to the resummed contribution.
+- The resummation has to be matched at least to |NLO|.
+- The resummation is performed in the :math:`Q_0\overline{\rm MS}` scheme,
+  which coincides with :math:`\overline{\rm MS}` up to |NNLO|. At |N3LO| the
+  two differ, so a |N3LO| + |NLL| calculation is in a mixed scheme.
+- |HELL| tabulates a finite range in :math:`\alpha_s` for each number of
+  flavors: kinematic points at too low (or too high) :math:`Q^2` raise an
+  error.
+- Only massless coefficient functions are available so far: massive (|FFNS|)
+  and asymptotic (FFN0) heavy quark contributions raise an error.
+- Polarized structure functions are not available.
