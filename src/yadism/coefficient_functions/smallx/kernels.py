@@ -3,8 +3,10 @@
 import logging
 
 import numpy as np
+from eko import basis_rotation as br
 
 from ... import hell
+
 from .. import heavy, kernels
 from . import partonic_channel as pc
 
@@ -12,8 +14,8 @@ resummed_kinds = ("F2", "FL")
 """Structure functions which receive a small-x resummed contribution."""
 
 unaffected_kinds = ("F3",)
-"""Structure functions which do not receive a massless small-x resummed
-contribution, being of non-singlet nature."""
+"""Structure functions which do not receive a small-x resummed contribution
+for massless quarks and in |NC|, being of non-singlet nature."""
 
 light_channels = {"Gluon": pc.Gluon, "Singlet": pc.Singlet}
 """Mapping light fixed order channel -> resummed channel."""
@@ -39,13 +41,16 @@ def is_active(esf):
     return bool(esf.info.theory.get("smallx_res", 0))
 
 
-def check_kind(esf):
+def check_kind(esf, massive_cc=False):
     """Check whether the observable receives a small-x resummed contribution.
 
     Parameters
     ----------
     esf : EvaluatedStructureFunction
         kinematic point
+    massive_cc : bool
+        is it a massive |CC| contribution? There also :math:`F_3` has a
+        singlet component.
 
     Returns
     -------
@@ -59,7 +64,7 @@ def check_kind(esf):
     """
     kind = esf.info.obs_name.kind
     if kind in unaffected_kinds:
-        return False
+        return massive_cc
     if kind not in resummed_kinds:
         raise NotImplementedError(
             f"Small-x resummation is not available for the observable {kind}"
@@ -121,13 +126,9 @@ def heavy_weights(esf, nf, ihq):
         mapping channel -> weights, or ``None`` if no resummed contribution
         can be computed
     """
-    if not check_kind(esf):
+    is_cc = esf.process == "CC"
+    if not check_kind(esf, massive_cc=is_cc):
         return None
-    if esf.process == "CC":
-        raise NotImplementedError(
-            "Small-x resummation of massive CC coefficient functions"
-            " is not available yet"
-        )
     m2hq = esf.info.m2hq[ihq - 4]
     alphas = esf.info.strong_coupling.alpha_s(esf.Q2, nf)
     if not hell.has_mass(nf, alphas, np.sqrt(m2hq / esf.Q2)):
@@ -141,13 +142,13 @@ def heavy_weights(esf, nf, ihq):
                 esf.Q2,
             )
         return None
-    return heavy.kernels.nc_weights(
-        esf.info.coupling_constants,
-        esf.Q2,
-        nf,
-        ihq,
-        esf.info.obs_name.is_parity_violating,
-    )
+    is_pv = esf.info.obs_name.is_parity_violating
+    if is_cc:
+        # the pure singlet couples as the gluon to all light quarks
+        return kernels.cc_weights(
+            esf.info.coupling_constants, esf.Q2, br.quark_names[ihq - 1], nf, is_pv
+        )
+    return heavy.kernels.nc_weights(esf.info.coupling_constants, esf.Q2, nf, ihq, is_pv)
 
 
 def generate_heavy(esf, nf, ihq):
@@ -171,6 +172,11 @@ def generate_heavy(esf, nf, ihq):
     if weights is None:
         return []
     m2hq = esf.info.m2hq[ihq - 4]
+    if esf.process == "CC":
+        return [
+            kernels.Kernel(weights["g"], pc.GluonCC(esf, nf, m2hq=m2hq)),
+            kernels.Kernel(weights["s"], pc.SingletCC(esf, nf, m2hq=m2hq)),
+        ]
     return [
         kernels.Kernel(weights["gVV"], pc.GluonVV(esf, nf, m2hq=m2hq)),
         kernels.Kernel(weights["gAA"], pc.GluonAA(esf, nf, m2hq=m2hq)),
@@ -182,8 +188,8 @@ def generate_heavy(esf, nf, ihq):
 def generate_heavy_asy(esf, nf, ihq):
     """Collect the massless limit of the resummed massive coefficient functions.
 
-    In the massless limit the vector-vector and the axial-axial coefficient
-    function coincide.
+    In the massless limit the |NC| vector-vector and the axial-axial
+    coefficient function coincide.
 
     Parameters
     ----------
@@ -203,6 +209,11 @@ def generate_heavy_asy(esf, nf, ihq):
     if weights is None:
         return []
     m2hq = esf.info.m2hq[ihq - 4]
+    if esf.process == "CC":
+        return [
+            kernels.Kernel(weights["g"], pc.AsyGluonCC(esf, nf, m2hq=m2hq)),
+            kernels.Kernel(weights["s"], pc.AsySingletCC(esf, nf, m2hq=m2hq)),
+        ]
     gluon = {21: weights["gVV"][21] + weights["gAA"][21]}
     singlet = {q: w + weights["sAA"][q] for q, w in weights["sVV"].items()}
     return [

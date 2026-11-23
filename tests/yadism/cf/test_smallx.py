@@ -186,6 +186,63 @@ def test_asy_channels(fake_hell):
         assert ker.Kernel({1: 1.0}, s).channel == "singlet"
 
 
+def test_heavy_cc_channels(fake_hell):
+    nf = 3
+    m2hq = 2.0
+    Q2 = 10.0
+    labda = 1.0 / (1.0 + m2hq / Q2)
+    m_Q = np.sqrt(m2hq / Q2)
+    z = 0.01
+    for kind, fid in (("F2", hell.MC2CCG), ("FL", hell.MCLCCG), ("F3", hell.MC3CCG)):
+        # the fixed order is only known up to NLO, so the matching is at most NLO
+        for pto in (1, 2, 3):
+            esf = MockESF(f"{kind}_charm", x=1e-3, Q2=Q2, pto=pto)
+            g = sxpc.GluonCC(esf, nf, m2hq=m2hq)
+            s = sxpc.SingletCC(esf, nf, m2hq=m2hq)
+            # rescaled variable
+            np.testing.assert_allclose(g.convolution_point(), 1e-3 / labda)
+            np.testing.assert_allclose(s.convolution_point(), 1e-3 / labda)
+            ref = labda * fake_evaluate(fid, nf, 1, ALPHAS, labda * z, m_Q)
+            np.testing.assert_allclose(g[0]().reg(z, []), ref)
+            np.testing.assert_allclose(s[0]().reg(z, []), hell.CF_OVER_CA * ref)
+            assert not g.allow_scale_variations
+            assert ker.Kernel({21: 1.0}, g).channel == "gluon"
+            assert ker.Kernel({1: 1.0}, s).channel == "singlet"
+    # for tiny masses we do the massless limit ourselves
+    m2hq = 1e-6 * Q2
+    m_Q = 1e-3
+    labda = 1.0 / (1.0 + m2hq / Q2)
+    c2 = fake_evaluate(hell.C2G, nf, 1, ALPHAS, labda * z, m_Q) / nf
+    cl = fake_evaluate(hell.CLG, nf, 1, ALPHAS, labda * z, m_Q) / nf
+    khg = fake_evaluate(hell.KHG, nf, 1, ALPHAS, labda * z, m_Q)
+    for kind, ref in (("F2", c2 + khg / 2), ("FL", cl), ("F3", -khg / 2)):
+        esf = MockESF(f"{kind}_charm", x=1e-3, Q2=Q2)
+        g = sxpc.GluonCC(esf, nf, m2hq=m2hq)
+        np.testing.assert_allclose(g[0]().reg(z, []), labda * ref)
+
+
+def test_asy_cc_channels(fake_hell):
+    nf = 3
+    m2hq = 2.0
+    z = 0.01
+    m_Q = np.sqrt(m2hq / 10.0)
+    c2 = fake_evaluate(hell.C2G, nf, 1, ALPHAS, z, m_Q) / nf
+    cl = fake_evaluate(hell.CLG, nf, 1, ALPHAS, z, m_Q) / nf
+    khg = fake_evaluate(hell.KHG, nf, 1, ALPHAS, z, m_Q)
+    # only half of the matching enters, with opposite sign for F3
+    for kind, ref in (("F2", c2 + khg / 2), ("FL", cl), ("F3", -khg / 2)):
+        for pto in (1, 2):
+            esf = MockESF(f"{kind}_charm", x=1e-3, Q2=10.0, pto=pto)
+            g = sxpc.AsyGluonCC(esf, nf, m2hq=m2hq)
+            s = sxpc.AsySingletCC(esf, nf, m2hq=m2hq)
+            # no rescaling in the massless limit
+            assert g.convolution_point() == 1e-3
+            np.testing.assert_allclose(g[0]().reg(z, []), ref)
+            np.testing.assert_allclose(s[0]().reg(z, []), hell.CF_OVER_CA * ref)
+            assert ker.Kernel({21: 1.0}, g).channel == "gluon"
+            assert ker.Kernel({1: 1.0}, s).channel == "singlet"
+
+
 sx_theory = {
     **theory_dict,
     "PTO": 1,
@@ -276,9 +333,6 @@ class TestRunner:
     def test_errors(self, fake_hell, monkeypatch):
         with pytest.raises(ValueError, match="NLO"):
             self.run(["F2_total"], PTO=0)
-        with pytest.raises(NotImplementedError, match="CC"):
-            obs = {**sx_obs, "prDIS": "CC", "observables": {"F2_charm": self.kins}}
-            yadism.run_yadism({**sx_theory, "FNS": "FFNS", "NfFF": 3}, obs)
         with pytest.raises(NotImplementedError, match="g1"):
             self.run(["g1_total"])
         monkeypatch.setattr(hell, "is_active", lambda: False)
@@ -345,3 +399,55 @@ class TestRunner:
     def test_heavy_n3lo(self, fake_hell):
         with pytest.raises(ValueError, match="fixed order"):
             self.run(["F2_charm"], FNS="FFNS", NfFF=3, PTO=2, PTODIS=3)
+
+    def test_heavy_cc(self, fake_hell):
+        pids = br.flavor_basis_pids
+        ig = pids.index(21)
+        names = ["F2_charm", "FL_charm", "F3_charm", "F2_top"]
+        for fns, fids in (
+            ("FFNS", {hell.MC2CCG, hell.MCLCCG, hell.MC3CCG}),
+            ("FFN0", {hell.C2G, hell.CLG, hell.KHG}),
+        ):
+            diffs = {}
+            for projectile in ("positron", "electron"):
+                fake_hell.clear()
+                theory = {**sx_theory, "FNS": fns, "NfFF": 3, "PTO": 2}
+                obs = {
+                    **sx_obs,
+                    "prDIS": "CC",
+                    "ProjectileDIS": projectile,
+                    "observables": {n: self.kins for n in names},
+                }
+                res = yadism.run_yadism(theory, obs)
+                fo = yadism.run_yadism({**theory, "smallx_res": 0}, obs)
+                d = {}
+                for name in names:
+                    ores = res[name][0].orders
+                    ofo = fo[name][0].orders
+                    assert sorted(ofo) == sorted(ores)
+                    for o in ofo:
+                        if o != (0, 0, 0, 0):
+                            np.testing.assert_allclose(ores[o][0], ofo[o][0])
+                    d[name] = ores[(0, 0, 0, 0)][0] - ofo[(0, 0, 0, 0)][0]
+                diffs[projectile] = d
+                # also F3 has a singlet component in massive CC
+                for name in ("F2_charm", "FL_charm", "F3_charm"):
+                    assert np.abs(d[name][ig]).max() > 0
+                    for q in (1, 2, 3):
+                        for pid in (q, -q):
+                            np.testing.assert_allclose(
+                                d[name][pids.index(pid)],
+                                hell.CF_OVER_CA * d[name][ig],
+                                rtol=1e-10,
+                            )
+                    for pid in (4, -4, 5, -5, 6, -6, 22):
+                        np.testing.assert_allclose(d[name][pids.index(pid)], 0.0)
+                np.testing.assert_allclose(d["F2_top"], 0.0)
+                assert {c[0] for c in fake_hell} == fids
+                # matched to NLO, as the fixed order
+                assert {c[2] for c in fake_hell} == {1}
+            # F3 flips sign with the charge of the W, F2 and FL do not
+            for name, sign in (("F2_charm", 1), ("FL_charm", 1), ("F3_charm", -1)):
+                np.testing.assert_allclose(
+                    diffs["positron"][name][ig], sign * diffs["electron"][name][ig]
+                )
