@@ -21,7 +21,8 @@ HELLx is C++ and lives *outside* yadism: the user compiles the thin C shim in
     out = yadism.run_yadism(theory, observables)
 
 Alternatively, if the environment variables ``YADISM_HELL_SHIM`` and
-``YADISM_HELL_DATA`` are set, the bridge is configured at import time.
+``YADISM_HELL_DATA`` are set, the bridge is configured at import time
+(``YADISM_HELL_LLP=1`` selects the :math:`LL'` variant).
 
 The *physics* switch is the theory-card field ``smallx_res`` (0 = off, 1 =
 |NLL|); :func:`configure` only wires up the library (paths are process
@@ -100,7 +101,7 @@ def is_active():
 def _load_shim(shim):
     """Load the shim library and declare its interface."""
     dso = ctypes.CDLL(str(shim))
-    dso.hellx_shim_load.argtypes = [ctypes.c_char_p]
+    dso.hellx_shim_load.argtypes = [ctypes.c_char_p, ctypes.c_int]
     dso.hellx_shim_load.restype = ctypes.c_int
     dso.hellx_shim_alphas_range.argtypes = [
         ctypes.c_int,
@@ -135,8 +136,8 @@ def _load_shim(shim):
     return dso
 
 
-def configure(shim, data):
-    """Wire up the HELLx shim.
+def configure(shim, data, llp=False):
+    r"""Wire up the HELLx shim.
 
     Parameters
     ----------
@@ -145,14 +146,23 @@ def configure(shim, data):
     data : str or os.PathLike
         path to the HELLx data tables (the ``data/`` directory of the HELLx
         installation)
+    llp : bool
+        use the variant of the resummation based on the :math:`LL'` anomalous
+        dimension (the approach of :cite:`Bonvini:2017ogt`) instead of the
+        HELLx default; the difference between the two is used to estimate the
+        uncertainty of the resummation
     """
     global _DSO, _ACTIVE  # pylint: disable=global-statement
     dso = _load_shim(shim)
-    if dso.hellx_shim_load(os.fspath(data).encode()) != 0:
+    if dso.hellx_shim_load(os.fspath(data).encode(), int(bool(llp))) != 0:
         raise RuntimeError(f"hell: no HELLx NLL tables found in '{data}'")
     _DSO = dso
     _ACTIVE = True
-    logger.info("hell: small-x NLL resummation wired up (data=%s)", data)
+    logger.info(
+        "hell: small-x NLL resummation wired up (data=%s%s)",
+        data,
+        ", LL' variant" if llp else "",
+    )
 
 
 def _dso():
@@ -301,4 +311,8 @@ def evaluate(fid, nf, fo, alphas, x, m_Q=0.0):
 _env_shim = os.environ.get("YADISM_HELL_SHIM")
 _env_data = os.environ.get("YADISM_HELL_DATA")
 if _env_shim and _env_data:  # pragma: no cover - environment dependent
-    configure(_env_shim, _env_data)
+    configure(
+        _env_shim,
+        _env_data,
+        llp=os.environ.get("YADISM_HELL_LLP", "0") not in ("", "0"),
+    )

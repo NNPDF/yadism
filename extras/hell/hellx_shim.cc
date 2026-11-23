@@ -31,6 +31,8 @@
 namespace {
 
 std::string g_datapath;
+// use the LL' variant of the resummed anomalous dimension (tables in NLL-LLp)
+bool g_llp = false;
 std::map<int, HELLx::HELLxnf*> g_cache;
 std::map<int, std::pair<double, double> > g_range;
 // heavy-quark masses [GeV] covered by the massive tables (empty range if
@@ -76,7 +78,8 @@ std::string sas(double as) {
 // followed, for each mass, by m/Q and 8 columns of Np1+Np2 entries.
 std::pair<double, double> read_mass_range(int nf, double as) {
   std::ostringstream name;
-  name << g_datapath << "/NLL/xtableCm_NLL_nf" << nf << "_alphas" << sas(as) << ".table";
+  name << g_datapath << (g_llp ? "/NLL-LLp" : "/NLL") << "/xtableCm_NLL_nf" << nf
+       << "_alphas" << sas(as) << ".table";
   std::ifstream f(name.str().c_str());
   std::string vers;
   int np1, np2, nmass;
@@ -107,6 +110,7 @@ HELLx::HELLxnf* get(int nf) {
   f.close();
   HELLx::HELLxnf* p = new HELLx::HELLxnf(nf, HELLx::NLL, g_datapath);
   p->SetQuietMode(true);
+  p->SetLLpMode(g_llp);
   std::vector<double> as;
   p->GetAvailableAlphas(as);
   g_range[nf] = std::make_pair(as.front(), as.back());
@@ -119,9 +123,19 @@ HELLx::HELLxnf* get(int nf) {
 
 extern "C" {
 
-// Store the directory of the HELLx data tables.  Returns 0 on success,
-// 1 if no NLL info file can be found there.
-int hellx_shim_load(const char* datapath) {
+// Store the directory of the HELLx data tables and select the variant of
+// the resummation: llp = 0 is the HELLx default, llp = 1 uses the LL'
+// anomalous dimension (the approach of arXiv:1708.07510), which is the
+// variation used to estimate the uncertainty of the resummation.
+// Any table loaded so far is dropped.  Returns 0 on success, 1 if no NLL
+// info file can be found there.
+int hellx_shim_load(const char* datapath, int llp) {
+  for (std::map<int, HELLx::HELLxnf*>::iterator it = g_cache.begin(); it != g_cache.end(); ++it)
+    delete it->second;
+  g_cache.clear();
+  g_range.clear();
+  g_mass_range.clear();
+  g_llp = (llp != 0);
   g_datapath = datapath ? datapath : "";
   if (g_datapath.empty()) return 1;
   for (int nf = 3; nf <= 6; nf++) {

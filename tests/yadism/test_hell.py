@@ -9,7 +9,8 @@ class FakeDSO:
     """Mimic the shim: alpha_s in [0.1, 0.3], nf in [3, 6], massive up to NNLO."""
 
     @staticmethod
-    def hellx_shim_load(path):
+    def hellx_shim_load(path, llp):
+        FakeDSO.llp = llp
         return 0 if path == b"good" else 1
 
     @staticmethod
@@ -84,6 +85,9 @@ def test_configure(monkeypatch):
     assert not hell.is_active()
     hell.configure("shim", "good")
     assert hell.is_active()
+    assert FakeDSO.llp == 0
+    hell.configure("shim", "good", llp=True)
+    assert FakeDSO.llp == 1
     with pytest.raises(OSError):
         monkeypatch.undo()
         hell._load_shim("/non/existing/libhellx_shim.so")
