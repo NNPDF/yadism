@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Strip ahead-of-time type signatures from `@nb.njit` kernels to recover true just-in-time compilation behavior. ([#394](https://github.com/NNPDF/yadism/pull/394))
 
 ### Fixed
+- Fix the x dependence of the local part of the P_qq^(0) x P_qq^(0) convolution, which entered the NNLO ln^2(mu_F^2/Q^2) term of all quark channels whenever mu_F != Q. ([#XXX](https://github.com/NNPDF/yadism/pull/XXX))
 - Fix documentation build on Read the Docs. ([#397](https://github.com/NNPDF/yadism/pull/397))
 - Fix bug for coupling of fl11-type diagrams. Thank you Alexander Karlberg (@alexanderkarlberg). ([#396](https://github.com/NNPDF/yadism/pull/396))
 
