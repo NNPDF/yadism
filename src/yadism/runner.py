@@ -64,6 +64,9 @@ class Runner:
         * detailed description of dis_observables entries
     """
 
+    strict_nans = False
+    """Raise on non-finite output instead of replacing it with 0.0."""
+
     banner = rich.align.Align(
         rich.panel.Panel.fit(
             inspect.cleandoc(r"""  __     __       _ _
@@ -213,6 +216,16 @@ class Runner:
         Note that the value of x where this plays a role is below the
         experimental regime and thus this does not affect the description of
         data, but only e.g. the grids used for the FIATLUX photon computation.
+
+        The replacements are counted and reported once per observable, together
+        with the kinematic points where they occurred. If :attr:`strict_nans` is
+        set, a non-finite value raises instead: replacing it with zero hides a
+        failing coefficient function behind a plausible-looking number.
+
+        Raises
+        ------
+        ValueError
+            if :attr:`strict_nans` is set and any non-finite value is found
         """
 
         out2 = copy.deepcopy(out)
@@ -223,18 +236,42 @@ class Runner:
             if not observable_name.ObservableName.is_valid(observable):
                 continue
 
+            # Number of non-finite values replaced and the points where they occur
+            replaced = 0
+            affected = []
+
             # Loop over the kinematic points
             for point in points:
                 # If there is no point, skip it
                 if point is None:
                     continue
+                replaced_at_point = 0
                 # Loop over each perturbative order
                 for values in point.orders.values():
                     # `values` is a tuple containing the computed values and the integration error
                     for tup in range(2):
                         # Set any NaN or inf values in the array to 0
-                        values[tup][~np.isfinite(values[tup])] = 0.0
-                        logger.critical(f"NaNs are encountered and set to zero at [x,Q2] = [{point.x}, {point.Q2}].!")
+                        mask = ~np.isfinite(values[tup])
+                        replaced_at_point += np.count_nonzero(mask)
+                        values[tup][mask] = 0.0
+                if replaced_at_point > 0:
+                    replaced += replaced_at_point
+                    affected.append(f"[{point.x}, {point.Q2}]")
+
+            if replaced == 0:
+                continue
+            where = f"{len(affected)} point(s), [x,Q2] = {', '.join(affected)}"
+            if self.strict_nans:
+                raise ValueError(
+                    f"{observable}: {replaced} non-finite values at {where}"
+                    " (strict_nans is set)"
+                )
+            logger.critical(
+                "%s: %d NaNs are encountered and set to zero at %s!",
+                observable,
+                replaced,
+                where,
+            )
 
         return out2
 
