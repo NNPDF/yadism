@@ -51,7 +51,9 @@ class ResultsRunner(runner.Runner):
 
 class TestRunner:
     @given(st.data())
-    @settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
+    @settings(
+        suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None
+    )
     def test_init(self, monkeypatch, data):
         def fake_update(*args):
             return args
@@ -211,6 +213,13 @@ class TestRunner:
         )
         rn = runner.Runner(theory, observables)
         assert rn.configs.managers["threshold"].origin == (4.0, 3)
+
+        # When Qref is explicitly given without nfref, do not mix Qref with legacy nf0
+        theory_with_qref = theory | dict(Qref=5.0)
+        rn_qref = runner.Runner(theory_with_qref, observables)
+        assert rn_qref._theory["Qref"] == 5.0
+        assert rn_qref._theory["nfref"] is None
+        assert rn_qref.configs.managers["threshold"].origin == (25.0, 6)
 
 
 class TestConfig:
