@@ -133,22 +133,22 @@ class BenchmarkSFEKO:
 # only probe loc(0) = c, so they cannot detect a wrong x dependence of loc.
 # The tests below check the x-space representation directly.
 
-KERNELS_WITH_PLUS_PART = {
-    "P_qq^(0)": sf.lo.pqq,
-    "P_gg^(0)": sf.nlo.pgg0,
-    "P_qq^(1)": sf.nlo.pqq1,
-    "P_ns+^(1)": sf.nlo.pnsp1,
-    "P_ns-^(1)": sf.nlo.pnsm1,
-    "P_qq^(0) x P_qq^(0)": sf.nlo.pqq0_2,
-}
+KERNELS_WITH_PLUS_PART = [
+    sf.lo.pqq,  # P_qq^(0)
+    sf.nlo.pgg0,  # P_gg^(0)
+    sf.nlo.pqq1,  # P_qq^(1)
+    sf.nlo.pnsp1,  # P_ns+^(1)
+    sf.nlo.pnsm1,  # P_ns-^(1)
+    sf.nlo.pqq0_2,  # P_qq^(0) \otimes P_qq^(0)
+]
 
 
 def test_loc_compensates_sing():
     """loc(x) = loc(0) - int_0^x sing for every kernel with a plus distribution."""
     for nf in [3, 4, 5]:
-        for kernel in KERNELS_WITH_PLUS_PART.values():
+        for kernel in KERNELS_WITH_PLUS_PART:
             rsl = kernel(nf)
-            loc0 = rsl.loc(1e-300, rsl.args["loc"])
+            loc0 = rsl.loc(0.0, rsl.args["loc"])
             for x in (0.01, 0.1, 0.5, 0.9, 0.99):
                 integral = integrate.quad(
                     lambda z: rsl.sing(z, rsl.args["sing"]),
@@ -162,13 +162,13 @@ def test_loc_compensates_sing():
                 )
 
 
-# convolution of two LO kernels -> (first factor, second factor)
-CONVOLUTIONS = {
-    "pqq0_2": (sf.lo.pqq, sf.lo.pqq),
-    "pqq0pqg0": (sf.lo.pqq, sf.lo.pqg),
-    "pqg0pgg0": (sf.lo.pqg, sf.nlo.pgg0),
-    "pqg0pgq0": (sf.lo.pqg, sf.nlo.pgq0),
-}
+# (convolution of two LO kernels, (first factor, second factor))
+CONVOLUTIONS = [
+    (sf.nlo.pqq0_2, (sf.lo.pqq, sf.lo.pqq)),
+    (sf.nlo.pqq0pqg0, (sf.lo.pqq, sf.lo.pqg)),
+    (sf.nlo.pqg0pgg0, (sf.lo.pqg, sf.nlo.pgg0)),
+    (sf.nlo.pqg0pgq0, (sf.lo.pqg, sf.nlo.pgq0)),
+]
 
 
 def test_convolutions_in_x_space():
@@ -189,12 +189,10 @@ def test_convolutions_in_x_space():
     # away from the edges of the grid, where the interpolation is less precise
     inner = (xgrid > 0.01) & (xgrid < 0.95)
     for nf in [3, 5]:
-        for name, (first, second) in CONVOLUTIONS.items():
+        for product, (first, second) in CONVOLUTIONS:
             o_first = conv.convolve_operator(first(nf), interpolator)[0]
             o_second = conv.convolve_operator(second(nf), interpolator)[0]
-            o_product = conv.convolve_operator(getattr(sf.nlo, name)(nf), interpolator)[
-                0
-            ]
+            o_product = conv.convolve_operator(product(nf), interpolator)[0]
             np.testing.assert_allclose(
                 (pdf @ o_product)[inner], (pdf @ o_second @ o_first)[inner], rtol=1e-2
             )
