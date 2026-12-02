@@ -16,16 +16,16 @@ ORDER = (0, 0, 0, 0)
 
 
 @dataclasses.dataclass
-class FakePoint:
-    """Stand-in for an evaluated structure function at one kinematic point."""
+class FakeESF:
+    """Stand-in for an evaluated structure function (ESF) at one kinematic point."""
 
     x: float
     Q2: float
     orders: dict
 
 
-def fake_point(x, Q2, values, errors):
-    return FakePoint(x, Q2, {ORDER: (np.array(values), np.array(errors))})
+def fake_esf(x, Q2, values, errors):
+    return FakeESF(x, Q2, {ORDER: (np.array(values), np.array(errors))})
 
 
 class DropRunner(runner.Runner):
@@ -151,12 +151,12 @@ class TestRunner:
             "xgrid": [0.1, 0.2],
             "_theory": dict(PTO=2),
             "F2_light": [
-                fake_point(0.1, 10.0, [1.0, np.nan, np.inf], [0.1, 0.2, 0.3]),
+                fake_esf(0.1, 10.0, [1.0, np.nan, np.inf], [0.1, 0.2, 0.3]),
                 None,
-                fake_point(0.2, 10.0, [1.0, 2.0, 3.0], [0.1, 0.2, 0.3]),
-                fake_point(0.3, 20.0, [1.0, 2.0, 3.0], [0.1, np.nan, 0.3]),
+                fake_esf(0.2, 10.0, [1.0, 2.0, 3.0], [0.1, 0.2, 0.3]),
+                fake_esf(0.3, 20.0, [1.0, 2.0, 3.0], [0.1, np.nan, 0.3]),
             ],
-            "FL_light": [fake_point(0.1, 10.0, [1.0, 2.0], [0.1, 0.2])],
+            "FL_light": [fake_esf(0.1, 10.0, [1.0, 2.0], [0.1, 0.2])],
         }
 
         with caplog.at_level("CRITICAL"):
@@ -188,7 +188,7 @@ class TestRunner:
         assert "xgrid" not in caplog.text
 
     def test_replace_nans_with_0_all_finite(self, caplog):
-        out = {"F2_light": [fake_point(0.1, 10.0, [1.0, 2.0], [0.1, 0.2])]}
+        out = {"F2_light": [fake_esf(0.1, 10.0, [1.0, 2.0], [0.1, 0.2])]}
         with caplog.at_level("CRITICAL"):
             res = runner.Runner.replace_nans_with_0(runner.Runner, out)
         np.testing.assert_allclose(res["F2_light"][0].orders[ORDER][0], [1.0, 2.0])
@@ -199,8 +199,8 @@ class TestRunner:
         class StrictRunner:
             strict_nans = True
 
-        finite = {"F2_light": [fake_point(0.1, 10.0, [1.0, 1.0], [0.1, 0.1])]}
-        broken = {"F2_charm": [fake_point(0.5, 2.0, [1.0, np.nan], [0.1, 0.1])]}
+        finite = {"F2_light": [fake_esf(0.1, 10.0, [1.0, 1.0], [0.1, 0.1])]}
+        broken = {"F2_charm": [fake_esf(0.5, 2.0, [1.0, np.nan], [0.1, 0.1])]}
 
         # the default is to replace, not to raise
         assert runner.Runner.strict_nans is False
