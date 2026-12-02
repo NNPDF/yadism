@@ -1,13 +1,13 @@
 Target Mass Corrections
 =======================
 
-The master equation for DIS,
+The master equation for |DIS|,
 
 .. math::
    
         \sigma(x,Q^2) = \sum_j\int_x^1 \frac{dz}{z}C_j(z,Q^2)f_j(\xi=x/z,Q^2)+\mathcal{O}\left(\frac{\Lambda^2_{\mathrm{QCD}}}{Q^2}\right)
 
-can be evaluated in pertubative QCD (pQCD) in the collinear factorization scheme.
+can be evaluated in |pQCD| in the collinear factorization scheme.
 
 However, we observe that there are non-perturbative corrections,
 which elicits the concept of leading and higher twist. These higher twist contributions are summarized as
@@ -88,16 +88,15 @@ Kinematics
 ----------
 
 In practice, TMCs amount to a shift in kinematics and a reweighting.
-
 We define the Nachtmann variable, with which we rescale :math:`x`:
-:math:`\xi_N = \frac{2x}{1+r},`
-with
-:math:`r = \sqrt{1+\frac{4x^2M^2}{Q^2}}.`
+
+.. math::
+
+   \xi_N = \frac{2x}{1+r}, \qquad
+   r = \sqrt{1+\frac{4x^2M^2}{Q^2}}.
+
 One notices that in the case where :math:`M\rightarrow 0` and :math:`\xi_N \rightarrow x`,
 the TMCs disappear.
-
-The structure functions can therefore be expressed in terms of the bare (noTMC) structure functions,
-evaluated at the rescaled Nachtmann variable, for example in the case of :math:`F_2` as follows :cite:`Schienbein:2007gr`:
 
 .. math::
 
