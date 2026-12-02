@@ -22,7 +22,7 @@ contain many non-perturbative matrix elements and depend on multiparton correlat
 properly separating the leading-twist terms from higher-twist terms correlations is difficult and
 unstable.
 
-A part of these higher-twist terms, however, the so called target mass corrections (|TMC|), are
+A part of these higher-twist terms, however, the so called |TMC|\ s, are
 calculable systematically and consistently. These are required in order to correct for
 effects relating to the non-zero mass of the target. Target-mass corrections account
 for these effects, which arise from the trace of the twist-2 operators in the OPE.
