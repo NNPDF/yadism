@@ -56,7 +56,7 @@ def compute_xspace_bench_data(theory, observables, pdf):
     q_thr.append(theory["mt"])
     mz = theory["MZ"]
     mw = theory["MW"]
-    sw = theory["SIN2TW"]
+    sw = 1 - mw**2 / mz**2  # G_mu scheme, as in yadism
     gf = theory["GF"]
 
     ckm = theory["CKM"].split(" ")

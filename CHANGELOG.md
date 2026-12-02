@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Add documentation for TMCs. ([#404](https://github.com/NNPDF/yadism/pull/404))
+- The weak mixing angle is always derived from the gauge-boson masses, `sin^2(theta_W) = 1 - MW^2/MZ^2` (G_mu scheme). `MW` and `MZ` are now required in the theory card (no more PDG2020 defaults, and `MW` is no longer derived from `SIN2TW`); a `SIN2TW` key in the theory card is ignored, with a warning when it differs from the derived value. ([#XXX](https://github.com/NNPDF/yadism/pull/XXX))
 - Strip ahead-of-time type signatures from `@nb.njit` kernels to recover true just-in-time compilation behavior. ([#394](https://github.com/NNPDF/yadism/pull/394))
 
 ### Fixed

@@ -98,8 +98,8 @@ def test_nc_fl11_weights():
     # Test the the flavor decomposition of the fl11 diagrams is the same as we get from
     # the yadism implementation
     th_d = dict(
-        SIN2TW=0.5,
         MZ=80,
+        MW=80 / np.sqrt(2),  # sin^2(theta_W) = 1 - MW^2/MZ^2 = 0.5
         CKM="0.97428 0.22530 0.003470 0.22520 0.97345 0.041000 0.00862 0.04030 0.999152",
     )
     obs_d = dict(
