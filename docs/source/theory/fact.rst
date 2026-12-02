@@ -39,6 +39,19 @@ couplings to the photon propagator and coupling squared:
 
 Implementation: :meth:`~yadism.coupling_constants.CouplingConstants.propagator_factor`
 
+The electroweak couplings are computed in the :math:`G_\mu` scheme, whose inputs are the Fermi
+constant :math:`G_F` and the gauge-boson masses :math:`M_W` and :math:`M_Z` (the theory-card keys
+``GF``, ``MW`` and ``MZ``). The weak mixing angle is a derived quantity,
+
+.. math ::
+    \sin^2(\theta_w) = 1 - \frac{M_W^2}{M_Z^2} \, ,
+
+which enters :math:`\eta_{\gamma Z}` above and the vector couplings :math:`g_V` below.
+A value ``SIN2TW`` in the theory card is not used: if it is present and differs from
+:math:`1 - M_W^2/M_Z^2` by more than :math:`10^{-5}`, *yadism* logs a warning.
+
+Implementation: :func:`~yadism.coefficient_functions.coupling_constants.sin2theta_weak`
+
 The leptonic tensors :math:`L_b^{\mu\nu}` can all be written in terms of the photonic lepton
 tensor, because the lepton is assumed massless:
 
