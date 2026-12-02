@@ -77,6 +77,7 @@ In particular:
    theory/coeff-funcs.rst
    theory/fns.rst
    theory/scale-variations.rst
+   theory/TMC.rst
    Misc <theory/misc.rst>
 
    zzz-refs.rst

@@ -1,23 +1,6 @@
 Miscellanea
 ===========
 
-Target Mass Corrections
------------------------
-
-Following :cite:`Schienbein:2007gr`, :cite:`Goharipour:2020gsw` we provide three options:
-
-- **exact**: is the full and involves integration
-- **approximate**: is stemming from the exact, but the strcture functions in
-  the integrand are evaluated at the bottom end
-- **APFEL**: the one used in APFEL, similar to the exact but with g2 in
-  the review (Schienbein et al.) set to 0
-
-.. todo::
-
-   complete
-
-.. _fl-corrections:
-
 :math:`F_L` definition
 ~~~~~~~~~~~~~~~~~~~~~~
 
