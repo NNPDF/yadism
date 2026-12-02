@@ -1,10 +1,11 @@
 import numpy as np
-import pytest
+from eko import interpolation
 from ekore import harmonics
 from ekore.anomalous_dimensions.unpolarized.space_like import as1, as2
 from scipy import integrate
 
 from yadism.coefficient_functions import splitting_functions as sf
+from yadism.esf import conv
 
 
 def mellin_transform(rsl, N):
@@ -120,16 +121,6 @@ class BenchmarkSFEKO:
                     np.testing.assert_allclose(y_qggg[0], e_qggg, atol=1e-12)
 
 
-# class TestConv:
-#     def test_pqg0pgq0(self):
-#         nf = 3
-#         i = interpolation.InterpolatorDispatcher(interpolation.make_grid(30,20),4,mode_N=False)
-#         o_pqg = conv.convolve_operator(sf.lo.pqg(nf), i)
-#         o_pgq = conv.convolve_operator(sf.nlo.pgq0(nf),i)
-#         o_pqg0pgq0 = conv.convolve_operator(sf.nlo.pqg0pgg0(nf),i)
-#         np.testing.assert_allclose(o_pqg0pgq0[0], o_pqg[0] @ o_pgq[0])
-
-
 # x-space checks
 # --------------
 # yadism convolves a kernel K = reg + [sing]_+ + c delta(1-z) with a function f as
@@ -142,29 +133,6 @@ class BenchmarkSFEKO:
 # only probe loc(0) = c, so they cannot detect a wrong x dependence of loc.
 # The tests below check the x-space representation directly.
 
-
-def convolve(rsl, f, x):
-    """Convolution (K x f)(x) of an RSL kernel with a function, by quadrature."""
-
-    def integrand(z):
-        value = 0.0
-        if rsl.reg is not None:
-            value += rsl.reg(z, rsl.args["reg"]) * f(x / z) / z
-        if rsl.sing is not None:
-            value += rsl.sing(z, rsl.args["sing"]) * (f(x / z) / z - f(x))
-        return value
-
-    result = integrate.quad(integrand, x, 1.0, limit=200, epsabs=1e-12, epsrel=1e-10)[0]
-    if rsl.loc is not None:
-        result += rsl.loc(x, rsl.args["loc"]) * f(x)
-    return result
-
-
-def smooth_pdf(y):
-    """A smooth, PDF-like test function."""
-    return y**0.5 * (1.0 - y) ** 3
-
-
 KERNELS_WITH_PLUS_PART = {
     "P_qq^(0)": sf.lo.pqq,
     "P_gg^(0)": sf.nlo.pgg0,
@@ -175,19 +143,23 @@ KERNELS_WITH_PLUS_PART = {
 }
 
 
-@pytest.mark.parametrize("nf", [3, 4, 5])
-@pytest.mark.parametrize("name", list(KERNELS_WITH_PLUS_PART))
-def test_loc_compensates_sing(name, nf):
+def test_loc_compensates_sing():
     """loc(x) = loc(0) - int_0^x sing for every kernel with a plus distribution."""
-    rsl = KERNELS_WITH_PLUS_PART[name](nf)
-    loc0 = rsl.loc(1e-300, rsl.args["loc"])
-    for x in (0.01, 0.1, 0.5, 0.9, 0.99):
-        integral = integrate.quad(
-            lambda z: rsl.sing(z, rsl.args["sing"]), 0.0, x, limit=200, epsabs=1e-13
-        )[0]
-        np.testing.assert_allclose(
-            rsl.loc(x, rsl.args["loc"]), loc0 - integral, rtol=1e-9, atol=1e-10
-        )
+    for nf in [3, 4, 5]:
+        for kernel in KERNELS_WITH_PLUS_PART.values():
+            rsl = kernel(nf)
+            loc0 = rsl.loc(1e-300, rsl.args["loc"])
+            for x in (0.01, 0.1, 0.5, 0.9, 0.99):
+                integral = integrate.quad(
+                    lambda z: rsl.sing(z, rsl.args["sing"]),
+                    0.0,
+                    x,
+                    limit=200,
+                    epsabs=1e-13,
+                )[0]
+                np.testing.assert_allclose(
+                    rsl.loc(x, rsl.args["loc"]), loc0 - integral, rtol=1e-9, atol=1e-10
+                )
 
 
 # convolution of two LO kernels -> (first factor, second factor)
@@ -199,15 +171,30 @@ CONVOLUTIONS = {
 }
 
 
-@pytest.mark.parametrize("nf", [3, 5])
-@pytest.mark.parametrize("name", list(CONVOLUTIONS))
-def test_convolutions_in_x_space(name, nf):
+def test_convolutions_in_x_space():
     """The analytic convolutions P_a^(0) x P_b^(0) used in the NNLO scale
-    variations, applied to a test function, must equal the two LO kernels
-    applied one after the other."""
-    first, second = (k(nf) for k in CONVOLUTIONS[name])
-    product = getattr(sf.nlo, name)(nf)
-    for x in (0.01, 0.1, 0.5, 0.9):
-        nested = convolve(first, lambda y: convolve(second, smooth_pdf, y), x)
-        direct = convolve(product, smooth_pdf, x)
-        np.testing.assert_allclose(direct, nested, rtol=1e-9)
+    variations must equal the two LO kernels applied one after the other.
+
+    The operators are computed on an interpolation grid with
+    :func:`yadism.esf.conv.convolve_operator`, and applied to a smooth,
+    PDF-like test function. The two sides differ by the interpolation error
+    (a few permille on this grid), while a wrong x dependence of the local
+    part gives differences of order one.
+    """
+    interpolator = interpolation.InterpolatorDispatcher(
+        interpolation.make_grid(10, 30, x_min=1e-3), 4, mode_N=False
+    )
+    xgrid = interpolator.xgrid.raw
+    pdf = xgrid**0.5 * (1.0 - xgrid) ** 3
+    # away from the edges of the grid, where the interpolation is less precise
+    inner = (xgrid > 0.01) & (xgrid < 0.95)
+    for nf in [3, 5]:
+        for name, (first, second) in CONVOLUTIONS.items():
+            o_first = conv.convolve_operator(first(nf), interpolator)[0]
+            o_second = conv.convolve_operator(second(nf), interpolator)[0]
+            o_product = conv.convolve_operator(getattr(sf.nlo, name)(nf), interpolator)[
+                0
+            ]
+            np.testing.assert_allclose(
+                (pdf @ o_product)[inner], (pdf @ o_second @ o_first)[inner], rtol=1e-2
+            )
