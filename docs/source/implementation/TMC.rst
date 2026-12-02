@@ -2,7 +2,11 @@ Target Mass Corrections
 =======================
 
 The master equation for DIS,
-:math:`\sigma(x,Q^2) = \sum_j\int_x^1 \frac{dz}{z}C_j(z,Q^2)f_j(\xi=x/z,Q^2)+\mathcal{O}\left(\frac{\Lambda^2_{\mathrm{QCD}}}{Q^2}\right)`
+
+.. math::
+   
+        \sigma(x,Q^2) = \sum_j\int_x^1 \frac{dz}{z}C_j(z,Q^2)f_j(\xi=x/z,Q^2)+\mathcal{O}\left(\frac{\Lambda^2_{\mathrm{QCD}}}{Q^2}\right)
+
 can be evaluated in pertubative QCD (pQCD) in the collinear factorization scheme.
 
 However, we observe that there are non-perturbative corrections,
@@ -13,12 +17,12 @@ gauge-invariant, and non-perturbative quantities. The notion that they are
 leading-twist objects only comes in where they enter the power expansion of a hard-scattering observable.
 
 
-These corrections :math:`\mathcal{O}\left(\frac{\Lambda^2_{\mathrm{QCD}}}{Q^2}\right)` are complex and
+These corrections :math:`\mathcal{O}\left(\frac{\Lambda^2_{\mathrm{QCD}}}{Q^2}\right)`
 contain many non-perturbative matrix elements and depend on multiparton correlations. Indeed,
 properly separating the leading-twist terms from higher-twist terms correlations is difficult and
 unstable.
 
-A part of these higher-twist terms however, so called target mass corrections (TMCs), are
+A part of these higher-twist terms, however, the so called target mass corrections (|TMC|), are
 calculable systematically and consistently. These are required in order to correct for
 effects relating to the non-zero mass of the target. Target-mass corrections account
 for these effects, which arise from the trace of the twist-2 operators in the OPE.
@@ -42,11 +46,16 @@ In particular, this has an effect in the large-:math:`x`, small-:math:`Q^2` regi
 The :math:`W^2` cut
 -------------------
 In DIS, among :doc:`other kinematic quantities <../theory/intro>`, we can define
-:math:`W^2 = (P+q)^2 = M^2 + 2P\cdot q + q^2`
+.. math::
+        W^2 = (P+q)^2 = M^2 + 2P\cdot q + q^2
 with
-:math:`Q^2 = -q^2, \, \, \, \, x = \frac{Q^2}{2P \cdot q},`
+.. math::
+        Q^2 = -q^2, \, \, \, \, x = \frac{Q^2}{2P \cdot q},
 so that
-:math:`W^2 = M^2 + Q^2\left( \frac{1}{x} - 1\right).`
+
+.. math::
+        W^2 = M^2 + Q^2\left( \frac{1}{x} - 1\right).
+
 This quantity :math:`W^2` is defined as the invariant mass squared of the hadronic system,
 produced when a virtual boson interacts with the targeted nucleon.
 It is just as important as :math:`Q^2` in DIS: :math:`Q^2` sets the scale of the interaction,
@@ -69,7 +78,7 @@ Therefore, :math:`W^2` is an effective measure to define the region in which TMC
 among other resonance effects, become large. Placing a cut on :math:`W^2`
 restricts the accesible :math:`x` range at a given :math:`Q^2` and allows us to exclude
 the region in which TMCs become important.
-In ``NNPDF`` fits, typical values are :math:`W^2_{\mathrm{cut}} > 12.5 \mathrm{GeV}^2` and
+In `NNPDF <https://github.com/NNPDF/nnpdf>`__ fits, typical values are :math:`W^2_{\mathrm{cut}} > 12.5 \mathrm{GeV}^2` and
 :math:`Q^2_{\mathrm{cut}} > 3.49 \mathrm{GeV}^2` to err on the safe side: TMCs are included,
 and cuts are placed to ensure the scattering is deep-inelastic and we are above the resonance limit.
 The same cuts are the main handle against the (non-calculable) dynamical higher-twist
@@ -79,6 +88,7 @@ Kinematics
 ----------
 
 In practice, TMCs amount to a shift in kinematics and a reweighting.
+
 We define the Nachtmann variable, with which we rescale :math:`x`:
 :math:`\xi_N = \frac{2x}{1+r},`
 with
@@ -160,8 +170,7 @@ scale is :math:`M_A \approx A\,M` rather than :math:`M`. This has been studied
 in detail in :cite:`Ruiz:2023ize`, which shows that the nucleon OPE results carry over to nuclei when
 written in terms of per-nucleon (rescaled) kinematic variables, so that the
 corrections become approximately independent of the nuclear target.
-The upshot for YADISM (see `issue #252 <https://github.com/NNPDF/yadism/issues/252>`_) 
-is that nothing changes: the
+The upshot for YADISM is that nothing changes: the
 implementation applies to nuclear targets as is, with
 structure functions per nucleon and the nucleon mass as target mass.
 
@@ -172,6 +181,8 @@ TMCs are also available for the polarized structure function :math:`g_1`
 (:class:`~yadism.esf.tmc.ESFTMC_g1`), see :cite:`Accardi:2008pc` and
 :cite:`Khanpour:2017cha`. The implementation of polarized DIS in YADISM, including
 the heavy-quark (FONLL) treatment is described in detail in :cite:`Hekhorn:2024jdh`.
+Note that the function :math:`g_2` above is given by the mentioned integral definition
+and is not to be confused with the polarized structure function that carries the same name.
 
 In YADISM
 ---------
