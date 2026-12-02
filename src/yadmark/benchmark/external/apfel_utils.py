@@ -3,6 +3,8 @@
 import numpy as np
 from banana.benchmark.external import apfel_utils
 
+from yadism.coefficient_functions.coupling_constants import sin2theta_weak
+
 
 def load_apfel(theory, observables, pdf="ToyLH", use_external_grid=False):
     """Set APFEL parameter from ``theory`` dictionary.
@@ -32,11 +34,16 @@ def load_apfel(theory, observables, pdf="ToyLH", use_external_grid=False):
             "Apfel can't compute polarized and unpolarized observables at the same time."
         )
 
+    # banana hands the ``SIN2TW`` key of the theory card to APFEL, while yadism
+    # works in the G_mu scheme, where the weak mixing angle follows from the
+    # gauge-boson masses; give APFEL the same value
+    apfel.SetSin2ThetaW(sin2theta_weak(theory))
+
     # set DIS params
     apfel.SetProcessDIS(observables.get("prDIS", "EM"))
     apfel.SetPropagatorCorrection(observables.get("PropagatorCorrection", 0))
     apfel.SetPolarizationDIS(observables.get("PolarizationDIS", 0))
-    apfel.SetPolarizedEvolution(int(is_polarized))
+    apfel.SetPolarizedEvolution(int(is_polarized[0]))
     apfel.SetProjectileDIS(observables.get("ProjectileDIS", "electron"))
     apfel.SetTargetDIS(observables.get("TargetDIS", "proton"))
     charge = observables.get("NCPositivityCharge")

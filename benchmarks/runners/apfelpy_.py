@@ -41,6 +41,10 @@ class BenchmarkZeroMass(ApfelpyBenchmark):
             "XIF": [1.0],
             "PTO": [pto],
             "FNS": ["ZM-VFNS"],
+            # APFEL++ has MZ = 91.1876 and sin^2(theta_W) = 0.23121 hard-coded
+            # (apfel/constants.h), while yadism uses 1 - MW^2/MZ^2: pick the
+            # MW for which the two agree, MW = MZ * sqrt(1 - 0.23121)
+            "MW": [79.953899],
         }
         return cartesian_product(sv)
 
