@@ -125,7 +125,7 @@ class BenchmarkSFEKO:
 # --------------
 # yadism convolves a kernel K = reg + [sing]_+ + c delta(1-z) with a function f as
 #
-#   (K x f)(x) = int_x^1 dz { reg(z) f(x/z)/z + sing(z) [f(x/z)/z - f(x)] }
+#   (K \otimes f)(x) = int_x^1 dz { reg(z) f(x/z)/z + sing(z) [f(x/z)/z - f(x)] }
 #                + loc(x) f(x),
 #
 # so the local part must be loc(x) = c - int_0^x sing(z) dz: it carries the
