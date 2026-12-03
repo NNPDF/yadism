@@ -33,6 +33,7 @@ class MockSF:
         self.obs_name = on.ObservableName(n)
         self.coupling_constants = MockCouplingConstants(projectilePID)
         self.m2hq = [1.0, 2.0, 3.0]
+        self.theory = {"heavy_cc_nnlo": False}
 
 
 class MockESF:

@@ -24,3 +24,7 @@ version 1.3.0. The layout and normalisation of the files are described in `produ
 
 The reference values in `tests/yadism/cf/test_cc_nnlo_grids.py` are direct calls to the same library
 at points between the nodes.
+
+The reference values in `tests/yadism/cf/test_cc_nnlo_kernels.py`, which compare the heavy charged-current
+channels of yadism with that code at LO, NLO and NNLO, are written by `python produce_test_reference.py`.
+Rerun it, and `produce_grids.py`, whenever the version of the code changes.
