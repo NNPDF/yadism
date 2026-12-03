@@ -89,10 +89,3 @@ kept at the level of ``ESF``, so the ``SF`` is just routing the caller to the co
   created, registered in the cache, and returned. The cache key is :math:`(x, Q^2, \texttt{use\_tmc})`,
   so the TMC-corrected object at a point and the bare object at the same point never collide
   (see the cache keys in the diagram above).
-
-References
-----------
-- Review of TMCs and the formulae used here: :cite:`Schienbein:2007gr`, :cite:`Goharipour:2020gsw`, :cite:`tmc-georgi`
-- Nuclear targets: :cite:`Ruiz:2023ize`
-- Polarized structure functions: :cite:`Accardi:2008pc`, :cite:`Khanpour:2017cha`, :cite:`Hekhorn:2024jdh`
-- Dynamical higher twist in PDF fits: :cite:`Ball:2025xgq`, :cite:`Cerutti:2025yji`, :cite:`Owens:2012bv`

@@ -187,3 +187,10 @@ Implementation
 --------------
 
 The implementation is described in :doc:`/implementation/TMC`.
+
+References
+----------
+- Review of TMCs and the formulae used here: :cite:`Schienbein:2007gr`, :cite:`Goharipour:2020gsw`, :cite:`tmc-georgi`
+- Nuclear targets: :cite:`Ruiz:2023ize`
+- Polarized structure functions: :cite:`Accardi:2008pc`, :cite:`Khanpour:2017cha`, :cite:`Hekhorn:2024jdh`
+- Dynamical higher twist in PDF fits: :cite:`Ball:2025xgq`, :cite:`Cerutti:2025yji`, :cite:`Owens:2012bv`
