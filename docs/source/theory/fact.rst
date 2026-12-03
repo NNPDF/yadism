@@ -47,8 +47,11 @@ constant :math:`G_F` and the gauge-boson masses :math:`M_W` and :math:`M_Z` (the
     \sin^2(\theta_w) = 1 - \frac{M_W^2}{M_Z^2} \, ,
 
 which enters :math:`\eta_{\gamma Z}` above and the vector couplings :math:`g_V` below.
-A value ``SIN2TW`` in the theory card is not used: if it is present and differs from
-:math:`1 - M_W^2/M_Z^2` by more than :math:`10^{-5}`, *yadism* logs a warning.
+*yadism* uses this value when the theory card has no ``SIN2TW`` key. If the card gives
+``SIN2TW``, that value is used as it is, and *yadism* logs a warning when it differs from
+:math:`1 - M_W^2/M_Z^2` by more than :math:`10^{-5}`: the choice of electroweak scheme
+belongs to the program that writes the theory card, and a user who sets an inconsistent
+value by hand is told so, but not overruled.
 
 Implementation: :func:`~yadism.coefficient_functions.coupling_constants.sin2theta_weak`
 

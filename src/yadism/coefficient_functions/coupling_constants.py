@@ -12,7 +12,12 @@ SIN2TW_TOLERANCE = 1e-5
 
 
 def sin2theta_weak(theory):
-    r"""Compute the weak mixing angle from the gauge-boson masses.
+    r"""Return the weak mixing angle :math:`\sin^2\theta_W` of the theory card.
+
+    In the :math:`G_\mu` scheme :math:`\sin^2\theta_W = 1 - M_W^2/M_Z^2` is a
+    derived quantity. If the theory card has no ``SIN2TW`` key, this value is used.
+    If it has one, the card value is used as given, and a warning is logged when it
+    differs from the :math:`G_\mu` scheme value by more than :data:`SIN2TW_TOLERANCE`.
 
     Parameters
     ----------
@@ -26,22 +31,22 @@ def sin2theta_weak(theory):
     """
     for key in ("MW", "MZ"):
         if theory.get(key) is None:
-            raise ValueError(
-                f"The theory card must contain '{key}': the weak mixing angle is computed "
-                "as 1 - MW^2/MZ^2"
-            )
-    sin2tw = 1.0 - theory["MW"] ** 2 / theory["MZ"] ** 2
+            raise ValueError(f"The theory card must contain '{key}'")
+    derived = 1.0 - theory["MW"] ** 2 / theory["MZ"] ** 2
     card_value = theory.get("SIN2TW")
-    if card_value is not None and abs(card_value - sin2tw) > SIN2TW_TOLERANCE:
+    if card_value is None:
+        return derived
+    if abs(card_value - derived) > SIN2TW_TOLERANCE:
         logger.warning(
             "SIN2TW = %s in the theory card is inconsistent with 1 - MW^2/MZ^2 = %.6f "
-            "(MW = %s, MZ = %s). SIN2TW is ignored: yadism uses 1 - MW^2/MZ^2.",
+            "(MW = %s, MZ = %s, G_mu scheme). The card value SIN2TW = %s is used.",
             card_value,
-            sin2tw,
+            derived,
             theory["MW"],
             theory["MZ"],
+            card_value,
         )
-    return sin2tw
+    return card_value
 
 
 class CouplingConstants:
