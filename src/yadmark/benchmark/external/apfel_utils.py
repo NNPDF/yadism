@@ -34,9 +34,9 @@ def load_apfel(theory, observables, pdf="ToyLH", use_external_grid=False):
             "Apfel can't compute polarized and unpolarized observables at the same time."
         )
 
-    # banana hands the ``SIN2TW`` key of the theory card to APFEL, while yadism
-    # works in the G_mu scheme, where the weak mixing angle follows from the
-    # gauge-boson masses; give APFEL the same value
+    # banana hands the ``SIN2TW`` key of the theory card to APFEL, and fails if it
+    # is missing; yadism then uses 1 - MW^2/MZ^2 (G_mu scheme): give APFEL the
+    # value that yadism uses in both cases
     apfel.SetSin2ThetaW(sin2theta_weak(theory))
 
     # set DIS params

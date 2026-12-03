@@ -91,8 +91,9 @@ def check_ew_parameters(ap, theory, rtol=1e-5):
     APFEL++ computes the neutral-current charges from the constants ``ZMass``
     and ``Sin2ThetaW`` compiled into the library (``apfel/constants.h``), which
     cannot be changed at run time. A neutral-current benchmark is therefore
-    meaningful only if the theory card has the same :math:`M_Z` and if its
-    :math:`M_W` gives the same :math:`\sin^2\theta_W = 1 - M_W^2/M_Z^2`.
+    meaningful only if the theory card has the same :math:`M_Z` and the same
+    :math:`\sin^2\theta_W` (its ``SIN2TW``, or :math:`1 - M_W^2/M_Z^2` if it has
+    none).
 
     Parameters
     ----------
@@ -116,8 +117,9 @@ def check_ew_parameters(ap, theory, rtol=1e-5):
     ):
         raise ValueError(
             f"APFEL++ has MZ = {mz} and sin^2(theta_W) = {sin2tw} hard-coded: "
-            f"for neutral currents use MZ = {mz} and MW = {mw:.6f} in the theory card "
-            f"(found MZ = {theory['MZ']}, MW = {theory['MW']})"
+            f"for neutral currents use MZ = {mz}, SIN2TW = {sin2tw} and MW = {mw:.6f} "
+            f"in the theory card (found MZ = {theory['MZ']}, MW = {theory['MW']}, "
+            f"SIN2TW = {theory.get('SIN2TW')})"
         )
 
 

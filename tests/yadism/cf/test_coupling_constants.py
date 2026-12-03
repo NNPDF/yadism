@@ -449,16 +449,17 @@ class TestCKM2Matrix:
 
 
 class TestSin2ThetaWeak:
-    """sin^2(theta_W) is derived from MW and MZ (G_mu scheme), never read from the card."""
+    """sin^2(theta_W): SIN2TW of the card if given, else 1 - MW^2/MZ^2 (G_mu scheme)."""
 
     MZ = 91.1880
     MW = 80.3692
 
-    def test_derived(self):
+    def test_derived(self, caplog):
         assert np.isclose(
             coupl.sin2theta_weak(dict(MZ=self.MZ, MW=self.MW)),
             1 - self.MW**2 / self.MZ**2,
         )
+        assert "inconsistent" not in caplog.text
 
     @pytest.mark.parametrize("missing", ["MW", "MZ"])
     def test_missing_mass(self, missing):
@@ -468,13 +469,14 @@ class TestSin2ThetaWeak:
             coupl.sin2theta_weak(th_d)
 
     def test_consistent_card_value(self, caplog):
-        sin2tw = 1 - self.MW**2 / self.MZ**2
-        th_d = dict(MZ=self.MZ, MW=self.MW, SIN2TW=round(sin2tw, 6))
+        sin2tw = round(1 - self.MW**2 / self.MZ**2, 6)
+        th_d = dict(MZ=self.MZ, MW=self.MW, SIN2TW=sin2tw)
         assert coupl.sin2theta_weak(th_d) == sin2tw
         assert "inconsistent" not in caplog.text
 
     def test_inconsistent_card_value(self, caplog):
-        # the NNPDF4.1 theory cards: SIN2TW = 0.22348, while 1 - MW^2/MZ^2 = 0.22321
+        # the NNPDF4.1 theory cards: SIN2TW = 0.22348, while 1 - MW^2/MZ^2 = 0.22321;
+        # the card value is kept, with a warning
         th_d = dict(MZ=self.MZ, MW=self.MW, SIN2TW=0.22348)
-        assert coupl.sin2theta_weak(th_d) == 1 - self.MW**2 / self.MZ**2
+        assert coupl.sin2theta_weak(th_d) == 0.22348
         assert "inconsistent" in caplog.text
