@@ -13,8 +13,10 @@
 
 import os
 import pathlib
+import sys
 
 here = pathlib.Path(__file__).parent
+sys.path.append(str(here / "_ext"))
 
 # -- Project information -----------------------------------------------------
 
@@ -47,9 +49,9 @@ extensions = [
     "sphinx.ext.napoleon",
     "sphinx.ext.graphviz",
     "sphinxcontrib.bibtex",
-    "sphinxcontrib.details.directive",
     "sphinx_rtd_theme",
     "nbsphinx",
+    "details",
 ]
 
 # Add any paths that contain templates here, relative to this directory.
@@ -133,7 +135,7 @@ html_context = {
     "github_user": "NNPDF",
     "github_repo": "yadism",
     "github_version": "master",
-    "conf_py_path": "/docs/sphinx/source/",
+    "conf_py_path": "/docs/source/",
     "source_suffix": ".rst",
     "display_github": True,
     # footer:

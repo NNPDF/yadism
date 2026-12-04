@@ -12,6 +12,22 @@ import yadism.input.compatibility
 from yadism import log, runner, sf
 
 
+ORDER = (0, 0, 0, 0)
+
+
+@dataclasses.dataclass
+class FakeESF:
+    """Stand-in for an evaluated structure function (ESF) at one kinematic point."""
+
+    x: float
+    Q2: float
+    orders: dict
+
+
+def fake_esf(x, Q2, values, errors):
+    return FakeESF(x, Q2, {ORDER: (np.array(values), np.array(errors))})
+
+
 class DropRunner(runner.Runner):
     def __init__(self):
         class DropSF(sf.StructureFunction):
@@ -129,6 +145,73 @@ class TestRunner:
         drop_runner.drop_cache()
         assert all(o.passed for o in drop_runner.observables.values())
 
+    def test_replace_nans_with_0(self, caplog):
+        out = {
+            # metadata keys are not observables and must be left alone
+            "xgrid": [0.1, 0.2],
+            "_theory": dict(PTO=2),
+            "F2_light": [
+                fake_esf(0.1, 10.0, [1.0, np.nan, np.inf], [0.1, 0.2, 0.3]),
+                None,
+                fake_esf(0.2, 10.0, [1.0, 2.0, 3.0], [0.1, 0.2, 0.3]),
+                fake_esf(0.3, 20.0, [1.0, 2.0, 3.0], [0.1, np.nan, 0.3]),
+            ],
+            "FL_light": [fake_esf(0.1, 10.0, [1.0, 2.0], [0.1, 0.2])],
+        }
+
+        with caplog.at_level("CRITICAL"):
+            res = runner.Runner.replace_nans_with_0(runner.Runner, out)
+
+        # non-finite values and errors are zeroed, finite ones are untouched
+        np.testing.assert_allclose(res["F2_light"][0].orders[ORDER][0], [1.0, 0.0, 0.0])
+        np.testing.assert_allclose(res["F2_light"][0].orders[ORDER][1], [0.1, 0.2, 0.3])
+        np.testing.assert_allclose(res["F2_light"][2].orders[ORDER][0], [1.0, 2.0, 3.0])
+        np.testing.assert_allclose(res["F2_light"][3].orders[ORDER][1], [0.1, 0.0, 0.3])
+        np.testing.assert_allclose(res["FL_light"][0].orders[ORDER][0], [1.0, 2.0])
+        # missing points and metadata are passed through
+        assert res["F2_light"][1] is None
+        assert res["xgrid"] == out["xgrid"]
+        assert res["_theory"] == out["_theory"]
+        # the input is not modified
+        assert np.isnan(out["F2_light"][0].orders[ORDER][0][1])
+
+        # one message, for the observable that held non-finite values, with
+        # their number and the points where they were found
+        assert len(caplog.records) == 1
+        message = caplog.records[0].getMessage()
+        assert "F2_light: 3 NaNs" in message
+        assert "2 point(s)" in message
+        assert "[0.1, 10.0]" in message
+        assert "[0.3, 20.0]" in message
+        assert "[0.2, 10.0]" not in message
+        assert "FL_light" not in caplog.text
+        assert "xgrid" not in caplog.text
+
+    def test_replace_nans_with_0_all_finite(self, caplog):
+        out = {"F2_light": [fake_esf(0.1, 10.0, [1.0, 2.0], [0.1, 0.2])]}
+        with caplog.at_level("CRITICAL"):
+            res = runner.Runner.replace_nans_with_0(runner.Runner, out)
+        np.testing.assert_allclose(res["F2_light"][0].orders[ORDER][0], [1.0, 2.0])
+        # nothing was replaced, so nothing is reported
+        assert len(caplog.records) == 0
+
+    def test_replace_nans_strict(self, caplog):
+        class StrictRunner:
+            strict_nans = True
+
+        finite = {"F2_light": [fake_esf(0.1, 10.0, [1.0, 1.0], [0.1, 0.1])]}
+        broken = {"F2_charm": [fake_esf(0.5, 2.0, [1.0, np.nan], [0.1, 0.1])]}
+
+        # the default is to replace, not to raise
+        assert runner.Runner.strict_nans is False
+        # finite output passes through untouched
+        res = runner.Runner.replace_nans_with_0(StrictRunner, finite)
+        np.testing.assert_allclose(res["F2_light"][0].orders[ORDER][0], [1.0, 1.0])
+        # a non-finite value raises instead of becoming a plausible zero
+        with pytest.raises(ValueError, match="F2_charm: 1 non-finite") as error:
+            runner.Runner.replace_nans_with_0(StrictRunner, broken)
+        assert "[0.5, 2.0]" in str(error.value)
+
     @given(st.lists(st.text()))
     @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
     def test_result(self, monkeypatch, names):
@@ -163,6 +246,56 @@ class TestRunner:
 
         monkeypatch.setattr(rich.progress, "Progress", fake_progress)
         assert results_runner.get_result() is not None
+
+    def test_muon_projectile(self):
+        theory = dict(
+            PTO=0,
+            PTODIS=0,
+            FNS="ZM-VFNS",
+            NfFF=3,
+            nf0=3,
+            Q0=2.0,
+            mc=2.0,
+            mb=3.0,
+            mt=4.0,
+            kcThr=1.0,
+            kbThr=1.0,
+            ktThr=1.0,
+            ZMc=True,
+            ZMb=True,
+            ZMt=True,
+            MaxNfPdf=6,
+            MP=1.0,
+            HQ="POLE",
+            TMC=0,
+            RenScaleVar=True,
+            FactScaleVar=False,
+            CKM="0.97428 0.22530 0.003470 0.22520 0.97345 0.041000 0.00862 0.04030 0.999152",
+            MW=100.0,
+            MZ=100.0,
+            GF=1.0,
+            FONLLParts="full",
+            n3lo_cf_variation=(0, 0, 0, 0),
+        )
+        xgrid = np.geomspace(1e-5, 1.0, 6)
+        observables = dict(
+            interpolation_xgrid=xgrid,
+            interpolation_polynomial_degree=len(xgrid) - 2,
+            interpolation_is_log=True,
+            prDIS="CC",
+            TargetDIS=dict(Z=1.0, A=2.0),
+            ProjectileDIS="muon",
+            PolarizationDIS=0.0,
+            PropagatorCorrection=0.0,
+            NCPositivityCharge=None,
+            observables={
+                "F2_charm": [dict(x=0.1, Q2=10.0)],
+            },
+        )
+        rn = runner.Runner(theory, observables)
+        assert (
+            rn.configs.managers["coupling_constants"].obs_config["projectilePID"] == 13
+        )
 
 
 class TestConfig:
