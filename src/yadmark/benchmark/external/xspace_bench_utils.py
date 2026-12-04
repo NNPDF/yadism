@@ -7,6 +7,7 @@ from eko.matchings import Atlas, nf_default
 from eko.quantities.heavy_quarks import MatchingScales
 
 from yadism import observable_name as on
+from yadism.coefficient_functions.coupling_constants import sin2theta_weak
 
 
 def compute_xspace_bench_data(theory, observables, pdf):
@@ -56,7 +57,7 @@ def compute_xspace_bench_data(theory, observables, pdf):
     q_thr.append(theory["mt"])
     mz = theory["MZ"]
     mw = theory["MW"]
-    sw = theory["SIN2TW"]
+    sw = sin2theta_weak(theory)  # same value as yadism
     gf = theory["GF"]
 
     ckm = theory["CKM"].split(" ")
