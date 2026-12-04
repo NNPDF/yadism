@@ -4,6 +4,7 @@ from eko import constants
 from .. import partonic_channel as pc
 from .. import splitting_functions as split
 from ..special import li2
+from . import cc_nnlo
 
 
 class NeutralCurrentBase(pc.PartonicChannel):
@@ -76,14 +77,23 @@ class ChargedCurrentBase(pc.PartonicChannel):
     For all the other the factors have to be applied explicitly: e.g.
     :math:`A_L = A_2 - \lambda A_1`.
 
+    At NNLO the coefficient functions are those of :cite:`Caola:2026kvl`, read from
+    the grids of :mod:`~yadism.coefficient_functions.heavy.cc_nnlo`. They are the
+    same functions for all structure functions, and enter without any
+    :attr:`sf_prefactor`.
+
     Parameters
     ----------
         m2hq : float
             heavy quark mass
+        nnlo : bool
+            activate the NNLO coefficient functions
     """
 
-    def __init__(self, *args, m2hq):
+    def __init__(self, *args, m2hq, nnlo=False):
         super().__init__(*args)
+        self.nnlo = nnlo
+        self.xi = self.ESF.Q2 / m2hq
         # common variables
         self.labda = 1.0 / (1.0 + m2hq / self.ESF.Q2)
         self.x = self.ESF.x
@@ -100,9 +110,42 @@ class ChargedCurrentBase(pc.PartonicChannel):
         """
         return self.x / self.labda
 
+    def nnlo_reg(self, channel):
+        """Regular part at NNLO.
+
+        Parameters
+        ----------
+            channel : str
+                partonic channel, as in the names of the grids
+
+        Returns
+        -------
+            callable
+                regular part
+        """
+        kind = self.ESF.info.obs_name.kind[1]
+        coeff = cc_nnlo.interpolator(f"C{kind}{channel}")
+        return lambda z, _args: coeff(z, self.xi)
+
 
 class ChargedCurrentNonSinglet(ChargedCurrentBase):
     """Quark contributions"""
+
+    def NNLO(self):
+        r"""|ref| implements :eqref:`2.6` of :cite:`Caola:2026kvl`.
+
+        The plus distributions there are defined on :math:`0 \le z \le 1`, while
+        the convolution only reaches down to :math:`z = x`: the integral of the
+        singular part below :math:`x` is moved into the local part.
+        """
+        if not self.nnlo:
+            return None
+        kind = self.ESF.info.obs_name.kind[1]
+        coeffs = [
+            cc_nnlo.local(kind)(self.xi),
+            *cc_nnlo.singular_coefficients(kind)(self.xi),
+        ]
+        return pc.RSL.from_distr_coeffs(self.nnlo_reg("q"), coeffs)
 
     def r_integral(self, x):
         r"""
@@ -206,6 +249,12 @@ class ChargedCurrentNonSinglet(ChargedCurrentBase):
 
 class ChargedCurrentGluon(ChargedCurrentBase):
     """Gluon contributions"""
+
+    def NNLO(self):
+        """|ref| implements :eqref:`2.6` of :cite:`Caola:2026kvl`."""
+        if not self.nnlo:
+            return None
+        return pc.RSL(self.nnlo_reg("g"))
 
     def h_g(self, z, cs):
         c0 = (

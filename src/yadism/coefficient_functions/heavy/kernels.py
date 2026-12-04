@@ -55,9 +55,10 @@ def generate(esf, nf, ihq):
             nf,
             is_pv,
         )
+        nnlo = esf.info.theory["heavy_cc_nnlo"]
         return (
-            kernels.Kernel(w["ns"], pcs.NonSinglet(esf, nf, m2hq=m2hq)),
-            kernels.Kernel(w["g"], pcs.Gluon(esf, nf, m2hq=m2hq)),
+            kernels.Kernel(w["ns"], pcs.NonSinglet(esf, nf, m2hq=m2hq, nnlo=nnlo)),
+            kernels.Kernel(w["g"], pcs.Gluon(esf, nf, m2hq=m2hq, nnlo=nnlo)),
         )
     else:
         # F3 is a non-singlet quantity and hence has neither gluon nor singlet-like contributions

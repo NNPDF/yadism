@@ -145,6 +145,7 @@ class Runner:
             M2target=theory["MP"] ** 2,
             fonllparts=new_theory["FONLLParts"],
             n3lo_cf_variation=theory["n3lo_cf_variation"],
+            heavy_cc_nnlo=bool(theory.get("CC_NNLO_massive_CGL", 0)),
         )
         logger.info(
             "PTO: %d, PTO@evolution: %d, process: %s",
