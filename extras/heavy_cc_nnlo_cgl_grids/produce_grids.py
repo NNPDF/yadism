@@ -49,7 +49,7 @@ KINDS = ["2", "L", "3"]
 # channel -> (channel code of the code, index of its parton luminosity)
 CHANNELS = {"q": (1, 7), "qbar": (2, 8), "ps": (3, 9), "g": (4, 5)}
 MASS, NH, PROCESS, ORDER = 1.51, 1.0, 4, 2
-NORM = 2.0**ORDER
+NORM = 2.0**ORDER  # Fix mismatch between yadism and CGL normalization
 
 _lib = None
 
