@@ -7,12 +7,21 @@ They are produced here with the code of the authors,
 [ccdis-massive-nnlo](https://github.com/martinlink00/ccdis-massive-nnlo) (GPL-3.0-or-later),
 version 1.3.0. The layout and normalisation of the files are described in `produce_grids.py`.
 
-1. Clone that code, check out `v1.3.0` and build it with its own `configure` and `make`
-   (it needs a Fortran compiler and LHAPDF).
-2. Build the shared library with the C interface `capi.f90`:
+1. Clone that code into this folder, where it is ignored by git, check out `v1.3.0` and build it
+   with its own `configure` and `make` (it needs a Fortran compiler and LHAPDF):
 
    ```sh
-   make CGL=/path/to/ccdis-massive-nnlo
+   git clone https://github.com/martinlink00/ccdis-massive-nnlo.git
+   cd ccdis-massive-nnlo && git checkout v1.3.0
+   cp nsc-mc.cfg my.cfg   # set the Fortran compiler and the LHAPDF installation prefix
+   ./configure --cfg=my.cfg && make && cd ..
+   ```
+
+2. Build the shared library with the C interface `capi.f90`, from the checkout `./ccdis-massive-nnlo`
+   (another location can be given with `make CGL=/path/to/ccdis-massive-nnlo`):
+
+   ```sh
+   make
    ```
 
 3. Compute the grids (a few seconds) and copy them into the package:

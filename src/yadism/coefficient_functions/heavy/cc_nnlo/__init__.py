@@ -3,24 +3,12 @@ r"""Massive charged-current coefficient functions at :math:`O(a_s^2)` from pre-c
 The grids hold the coefficient functions of :cite:`Caola:2026kvl` for one heavy quark in
 the final state (e.g. :math:`W^+ s \to c`), at :math:`\mu_R = \mu_F = Q` and :math:`n_h = 1`,
 normalised to :math:`a_s = \alpha_s/(4\pi)`. They depend only on the partonic momentum fraction
-:math:`z` and on :math:`\xi = Q^2/m^2`, and are tabulated for :math:`10^{-6} \le z \le 1 - 10^{-10}`
-and :math:`0.1 \le \xi \le 5 \cdot 10^4`; outside this region a ``ValueError`` is raised.
+:math:`z` and on :math:`\xi = Q^2/m^2`; outside the tabulated region a ``ValueError`` is raised.
 They are produced with ``extras/heavy_cc_nnlo_cgl_grids``.
 
 The terms proportional to :math:`n_h`, from heavy-quark loops in the gluon propagator, are those
 of :cite:`Caola:2026kvl`, Sect. 5.3: they assume PDFs with :math:`n_f` light flavors and a strong
 coupling running with :math:`n_f + n_h` flavors.
-
-In each channel the coefficient function is
-
-.. math::
-    C(z) = C^{reg}(z) + \left[C^{sing}(z)\right]_+ + C^{loc} \delta(1-z)
-
-with the plus distribution defined on :math:`0 \le z \le 1`. Only the quark channel has a
-singular and a local part, and its singular part is
-
-.. math::
-    C^{sing}(z) = \sum_{k=0}^{3} a_k(\xi) \frac{\ln^k(1-z)}{1-z}
 """
 
 import pathlib
@@ -97,7 +85,11 @@ def interpolator_1d(grid_name):
 
 
 def singular_coefficients(kind):
-    r"""Coefficients :math:`a_k(\xi)`, :math:`k=0,\dots,3`, of the singular part of the quark channel."""
+    r"""Coefficients :math:`a_k(\xi)` of the singular part of the quark channel.
+
+    .. math::
+        C^{sing}(z) = \sum_{k=0}^{3} a_k(\xi) \frac{\ln^k(1-z)}{1-z}
+    """
     return interpolator_1d(f"C{kind}q_sing.npy")
 
 

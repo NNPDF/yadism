@@ -24,7 +24,7 @@ The files written to yadism_grids/ are, for kind = 2, L, 3 (F2, FL, xF3):
 The normalisation is that of yadism, an expansion in a_s = alpha_s/(4 pi), i.e. 4 times the O((as/2pi)^2)
 coefficients of the code; n_h = 1.
 
-    python produce_grids.py [number of processes]
+    python produce_grids.py [num_cores]
 """
 
 import ctypes
@@ -37,25 +37,56 @@ import numpy as np
 here = pathlib.Path(__file__).parent
 out = here / "yadism_grids"
 
-# tabulated region
+# Tabulated region, in the partonic momentum fraction z and in xi = Q2/m^2, the ratio of the
+# boson virtuality to the squared heavy-quark mass (the coefficient functions depend on Q2 only
+# through xi). The regular parts are tabulated in logit(z) = log(z / (1 - z)), which spreads the
+# nodes towards both ends z -> 0 and z -> 1, and in log(xi).
 Z_MIN, Z_MAX = 1e-6, 1.0 - 1e-10
 XI_MIN, XI_MAX = 0.1, 5e4
 logit_z = np.linspace(np.log(Z_MIN / (1 - Z_MIN)), np.log(Z_MAX / (1 - Z_MAX)), 185)
-log_xi = np.linspace(np.log(XI_MIN), np.log(XI_MAX), 66)
-log_xi_fine = np.linspace(np.log(XI_MIN), np.log(XI_MAX), 4 * 65 + 1)
 z = 1.0 / (1.0 + np.exp(-logit_z))
+log_xi = np.log(np.geomspace(XI_MIN, XI_MAX, 66))
+# four times finer in xi, for the singular and local parts, which are cheap to store;
+# log_xi is every fourth node of log_xi_fine
+log_xi_fine = np.log(np.geomspace(XI_MIN, XI_MAX, 4 * 65 + 1))
+
+# names of the output files, in yadism_grids/; kind = 2, L, 3 and channel = q, qbar, ps, g
+LOGIT_Z_FILE = "logit_z.npy"
+LOG_XI_FILE = "log_xi.npy"
+LOG_XI_FINE_FILE = "log_xi_fine.npy"
+REG_FILE = "C{kind}{channel}_reg.npy"
+SING_FILE = "C{kind}q_sing.npy"
+LOC_FILE = "C{kind}q_loc.npy"
 
 KINDS = ["2", "L", "3"]
 # channel -> (channel code of the code, index of its parton luminosity)
 CHANNELS = {"q": (1, 7), "qbar": (2, 8), "ps": (3, 9), "g": (4, 5)}
-MASS, NH, PROCESS, ORDER = 1.51, 1.0, 4, 2
+MASS = 1.51  # [GeV] reference mass: results depend on Q2 only through xi
+NH = 1.0  # heavy-quark loops in the gluon propagator; 1 in the FFNS3
+PROCESS = 4  # process code of ccdis-massive-nnlo for the coefficient functions
+ORDER = 2  # O(as^2)
 NORM = 2.0**ORDER  # Fix mismatch between yadism and CGL normalization
 
 _lib = None
 
 
 def get_ci(channel, zi, xi):
-    """res[piece, kind]: piece = (local, regular + singular, singular), in the normalisation of the code."""
+    """Coefficient functions of one channel at one point, in the normalisation of the code.
+
+    Parameters
+    ----------
+    channel : str
+        q, qbar, ps or g, see CHANNELS
+    zi : float
+        partonic momentum fraction z
+    xi : float
+        Q2/m^2
+
+    Returns
+    -------
+    numpy.ndarray
+        res[piece, kind], with piece = (local, regular + singular, singular) and kind = (2, L, 3)
+    """
     global _lib
     if _lib is None:
         _lib = ctypes.CDLL(str(here / "libccdis.so"))
@@ -64,50 +95,55 @@ def get_ci(channel, zi, xi):
         )
     code, lumi = CHANNELS[channel]
     res = np.zeros((3, 3, _lib.ccdis_nlumi()), order="F")
-    q2 = xi * MASS**2
+    Q2 = xi * MASS**2
     _lib.ccdis_get_ci(
         ctypes.c_int(ORDER),
         ctypes.c_int(code),
         ctypes.c_double(zi),
-        ctypes.c_double(q2),
-        ctypes.c_double(np.sqrt(q2)),
+        ctypes.c_double(Q2),
+        ctypes.c_double(np.sqrt(Q2)),  # scale mu = Q
         res.ctypes.data_as(ctypes.c_void_p),
     )
     return res[:, :, lumi - 1]
 
 
-def row(args):
-    """All z nodes at one xi: values[iz, piece, kind]."""
-    channel, lxi = args
+def row(channel, lxi):
+    """All z nodes at one value of log(xi): values[iz, piece, kind]."""
     return np.array([get_ci(channel, zi, np.exp(lxi)) for zi in z])
 
 
 if __name__ == "__main__":
     n_processes = int(sys.argv[1]) if len(sys.argv) > 1 else 4
     out.mkdir(exist_ok=True)
-    np.save(out / "logit_z.npy", logit_z)
-    np.save(out / "log_xi.npy", log_xi)
-    np.save(out / "log_xi_fine.npy", log_xi_fine)
+    np.save(out / LOGIT_Z_FILE, logit_z)
+    np.save(out / LOG_XI_FILE, log_xi)
+    np.save(out / LOG_XI_FINE_FILE, log_xi_fine)
     with Pool(n_processes) as pool:
         for channel in CHANNELS:
+            # The quark channel is computed on the fine xi nodes, since its singular and local parts
+            # are stored there; the other channels have only a regular part.
             nodes = log_xi_fine if channel == "q" else log_xi
-            values = NORM * np.array(pool.map(row, [(channel, lxi) for lxi in nodes]))
+            # the xi nodes are shared among the processes; values[ixi, iz, piece, kind], in the normalisation of yadism
+            values = NORM * np.array(
+                pool.starmap(row, [(channel, lxi) for lxi in nodes])
+            )
             if not np.all(np.isfinite(values)):
                 raise ValueError(
                     f"non-finite coefficient functions in channel {channel}"
                 )
-            # log_xi is every fourth node of log_xi_fine
+            # regular part = (regular + singular) - singular, on the log_xi nodes
+            # (log_xi is every fourth node of log_xi_fine)
             reg = (values[:, :, 1] - values[:, :, 2])[:: 4 if channel == "q" else 1]
             for k, kind in enumerate(KINDS):
                 # single precision is enough here: it is far below the interpolation error
                 np.save(
-                    out / f"C{kind}{channel}_reg.npy",
+                    out / REG_FILE.format(kind=kind, channel=channel),
                     (reg[:, :, k] * z * (1 - z)).astype(np.float32),
                 )
                 if channel != "q":
                     continue
                 # the local part does not depend on z
-                np.save(out / f"C{kind}q_loc.npy", values[:, 0, 0, k])
+                np.save(out / LOC_FILE.format(kind=kind), values[:, 0, 0, k])
                 # least-squares fit of (1 - z) C_sing to a cubic polynomial in log(1 - z): exact up to rounding
                 powers = np.vander(np.log1p(-z), 4, increasing=True)
                 a = np.linalg.lstsq(
@@ -115,5 +151,5 @@ if __name__ == "__main__":
                 )[0].T
                 residual = np.abs(a @ powers.T - values[:, :, 2, k] * (1 - z)).max()
                 print(f"C{kind}q_sing: largest residual of the fit {residual:.1e}")
-                np.save(out / f"C{kind}q_sing.npy", a)
+                np.save(out / SING_FILE.format(kind=kind), a)
             print(f"channel {channel} done", flush=True)
