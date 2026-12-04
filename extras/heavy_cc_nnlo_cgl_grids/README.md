@@ -18,7 +18,7 @@ version 1.3.0. The layout and normalisation of the files are described in `produ
 3. Compute the grids (a few seconds) and copy them into the package:
 
    ```sh
-   python produce_grids.py 8
+   python produce_grids.py [num_cores]
    cp yadism_grids/*.npy ../../src/yadism/coefficient_functions/heavy/cc_nnlo/grids/
    ```
 
