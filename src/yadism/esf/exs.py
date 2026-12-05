@@ -82,7 +82,7 @@ def xs_coeffs_unpolarized(kind, y, x=None, Q2=None, params=None):
     norm = 0.0
     # HERA
     if kind == "XSHERACC":
-        norm = 1.0 / 4.0
+        norm = 0.25 * (params["GF"]/(1.0 + Q2 / params["M2W"]))**2
     # FW CDHSW see http://cds.cern.ch/record/200223/files/198909396.pdf
     elif kind == "FW":
         mn = np.sqrt(params["M2target"])
