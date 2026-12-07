@@ -46,7 +46,8 @@ class TestCouplingConstanst:
 
         # CC - needs from_dict to convert CKM
         th_d = dict(
-            sin2theta_weak=0.5,
+            MZ=91.1876,
+            MW=80.398,
             CKM="0.97428 0.22530 0.003470 0.22520 0.97345 0.041000 0.00862 0.04030 0.999152",
         )
         obs_d = dict(
@@ -93,7 +94,8 @@ class TestCouplingConstanst:
 
         # must have no effect in CC
         th_d = dict(
-            sin2theta_weak=0.5,
+            MZ=91.1876,
+            MW=80.398,
             CKM="0.97428 0.22530 0.003470 0.22520 0.97345 0.041000 0.00862 0.04030 0.999152",
         )
         obs_d = dict(
@@ -110,11 +112,13 @@ class TestCouplingConstanst:
         )
 
     def test_from_dict(self):
-        sin2tw = 0.5
+        # MW = MZ / sqrt(2), so that sin^2(theta_W) = 1 - MW^2/MZ^2 = 0.5
         MZ = 80
+        MW = MZ / np.sqrt(2)
+        sin2tw = 1 - MW**2 / MZ**2
         th_d = dict(
-            SIN2TW=sin2tw,
             MZ=MZ,
+            MW=MW,
             CKM="0.97428 0.22530 0.003470 0.22520 0.97345 0.041000 0.00862 0.04030 0.999152",
         )
         obs_d = dict(
@@ -126,15 +130,12 @@ class TestCouplingConstanst:
         coupl_const = coupl.CouplingConstants.from_dict(th_d, obs_d)
 
         assert coupl_const.theory_config["MZ2"] == MZ**2
-        assert coupl_const.theory_config["MW2"] == MZ**2 / (1 - sin2tw)
-
-        th_d["MW"] = MW = 2
-        coupl_const = coupl.CouplingConstants.from_dict(th_d, obs_d)
         assert coupl_const.theory_config["MW2"] == MW**2
+        assert np.isclose(coupl_const.theory_config["sin2theta_weak"], 0.5)
 
         new_th_ckm = dict(
-            SIN2TW=sin2tw,
             MZ=MZ,
+            MW=MW,
             CKM=[
                 0.97428,
                 0.22530,
@@ -195,7 +196,6 @@ class TestCouplingConstanst:
 
     def test_muon_scattering(self):
         th_d = dict(
-            SIN2TW=0.23126,
             MZ=91.1876,
             MW=80.398,
             CKM="0.97428 0.22530 0.003470 0.22520 0.97345 0.041000 0.00862 0.04030 0.999152",
@@ -234,8 +234,8 @@ class TestCouplingConstanst:
 
     def test_partonic_coupling_fl11(self):
         th_d = dict(
-            SIN2TW=0.5,
             MZ=80,
+            MW=80 / np.sqrt(2),  # sin^2(theta_W) = 0.5
             CKM="0.97428 0.22530 0.003470 0.22520 0.97345 0.041000 0.00862 0.04030 0.999152",
         )
         obs_d = dict(
@@ -260,7 +260,8 @@ class TestCouplingConstanst:
 class TestLeptonicHadronic:
     def test_cc(self):
         th_d = dict(
-            sin2theta_weak=1.0,
+            MZ=91.1876,
+            MW=80.398,
             CKM="0.97428 0.22530 0.003470 0.22520 0.97345 0.041000 0.00862 0.04030 0.999152",
         )
         obs_d = dict(
@@ -445,3 +446,37 @@ class TestCKM2Matrix:
         np.testing.assert_allclose(
             coupl.CKM2Matrix(ra**2).m, coupl.CKM2Matrix.from_str(ra_s).m
         )
+
+
+class TestSin2ThetaWeak:
+    """sin^2(theta_W): SIN2TW of the card if given, else 1 - MW^2/MZ^2 (G_mu scheme)."""
+
+    MZ = 91.1880
+    MW = 80.3692
+
+    def test_derived(self, caplog):
+        assert np.isclose(
+            coupl.sin2theta_weak(dict(MZ=self.MZ, MW=self.MW)),
+            1 - self.MW**2 / self.MZ**2,
+        )
+        assert "inconsistent" not in caplog.text
+
+    @pytest.mark.parametrize("missing", ["MW", "MZ"])
+    def test_missing_mass(self, missing):
+        th_d = dict(MZ=self.MZ, MW=self.MW, SIN2TW=0.22321)
+        del th_d[missing]
+        with pytest.raises(ValueError, match=missing):
+            coupl.sin2theta_weak(th_d)
+
+    def test_consistent_card_value(self, caplog):
+        sin2tw = round(1 - self.MW**2 / self.MZ**2, 6)
+        th_d = dict(MZ=self.MZ, MW=self.MW, SIN2TW=sin2tw)
+        assert coupl.sin2theta_weak(th_d) == sin2tw
+        assert "inconsistent" not in caplog.text
+
+    def test_inconsistent_card_value(self, caplog):
+        # the NNPDF4.1 theory cards: SIN2TW = 0.22348, while 1 - MW^2/MZ^2 = 0.22321;
+        # the card value is kept, with a warning
+        th_d = dict(MZ=self.MZ, MW=self.MW, SIN2TW=0.22348)
+        assert coupl.sin2theta_weak(th_d) == 0.22348
+        assert "inconsistent" in caplog.text

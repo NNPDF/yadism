@@ -7,6 +7,47 @@ from eko import basis_rotation as br
 
 logger = logging.getLogger(__name__)
 
+SIN2TW_TOLERANCE = 1e-5
+"""Absolute tolerance on :math:`\\sin^2\\theta_W` for the consistency check of ``SIN2TW``."""
+
+
+def sin2theta_weak(theory):
+    r"""Return the weak mixing angle :math:`\sin^2\theta_W` of the theory card.
+
+    In the :math:`G_\mu` scheme :math:`\sin^2\theta_W = 1 - M_W^2/M_Z^2` is a
+    derived quantity. If the theory card has no ``SIN2TW`` key, this value is used.
+    If it has one, the card value is used as given, and a warning is logged when it
+    differs from the :math:`G_\mu` scheme value by more than :data:`SIN2TW_TOLERANCE`.
+
+    Parameters
+    ----------
+    theory : dict
+        theory card; ``MW`` and ``MZ`` are required
+
+    Returns
+    -------
+    float
+        :math:`\sin^2\theta_W`
+    """
+    for key in ("MW", "MZ"):
+        if theory.get(key) is None:
+            raise ValueError(f"The theory card must contain '{key}'")
+    derived = 1.0 - theory["MW"] ** 2 / theory["MZ"] ** 2
+    card_value = theory.get("SIN2TW")
+    if card_value is None:
+        return derived
+    if abs(card_value - derived) > SIN2TW_TOLERANCE:
+        logger.warning(
+            "SIN2TW = %s in the theory card is inconsistent with 1 - MW^2/MZ^2 = %.6f "
+            "(MW = %s, MZ = %s, G_mu scheme). The card value SIN2TW = %s is used.",
+            card_value,
+            derived,
+            theory["MW"],
+            theory["MZ"],
+            card_value,
+        )
+    return card_value
+
 
 class CouplingConstants:
     """Defines the coupling constants between the QCD particles and the EW particles."""
@@ -422,22 +463,12 @@ class CouplingConstants:
         elif isinstance(ckm_matrix, list):
             ckm_matrix = CKM2Matrix(np.array(ckm_matrix) ** 2)
         theory_config = {
-            "MZ2": theory.get("MZ", 91.1876)
-            ** 2,  # TODO remove defaults to the PDG2020 value
+            # computed first: it checks that MW and MZ are given
+            "sin2theta_weak": sin2theta_weak(theory),
+            "MZ2": theory["MZ"] ** 2,
+            "MW2": theory["MW"] ** 2,
             "CKM": ckm_matrix,
-            "sin2theta_weak": theory.get(
-                "SIN2TW", 0.23121
-            ),  # TODO remove defaults to the PDG2020 value
         }
-        # set MW
-        MW = theory.get("MW")
-        if MW is None:
-            theory_config["MW2"] = theory_config["MZ2"] / (
-                1 - theory_config["sin2theta_weak"]
-            )
-            # TODO raise warning in log if inconsitent
-        else:
-            theory_config["MW2"] = MW**2
 
         # map projectile to PID
         proj = observables.get("ProjectileDIS", "electron")

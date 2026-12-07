@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Fix factorization scale variations for quarks at NNLO. ([#415](https://github.com/NNPDF/yadism/pull/415))
+- Without a `SIN2TW` key in the theory card, the weak mixing angle is now derived from the gauge-boson masses, `sin^2(theta_W) = 1 - MW^2/MZ^2` (G_mu scheme), instead of the PDG2020 default 0.23121; an explicit `SIN2TW` is still used, with a warning when it differs from the derived value. `MW` and `MZ` are now required (no more PDG2020 defaults, and `MW` is no longer derived from `SIN2TW`). ([#418](https://github.com/NNPDF/yadism/pull/418))
 - Report NaNs replaced by zero in the output only when there are any, once per observable, with their number and kinematic points; the message was previously logged for every point. ([#416](https://github.com/NNPDF/yadism/pull/416))
 - Fix documentation build on Read the Docs. ([#397](https://github.com/NNPDF/yadism/pull/397))
 - Fix bug for coupling of fl11-type diagrams. Thank you Alexander Karlberg (@alexanderkarlberg). ([#396](https://github.com/NNPDF/yadism/pull/396))

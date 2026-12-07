@@ -31,9 +31,8 @@ theory_dict = {
     "MaxNfPdf": 6,
     "MaxNfAs": 6,
     "MZ": 91.1876,
-    "MW": 90.398,
+    "MW": 80.398,
     "GF": 1.1663787e-05,
-    "SIN2TW": 0.23126,
     "ModEv": "EXA",
     "n3lo_cf_variation": (0, 0, 0, 0),
 }

@@ -41,6 +41,12 @@ class BenchmarkZeroMass(ApfelpyBenchmark):
             "XIF": [1.0],
             "PTO": [pto],
             "FNS": ["ZM-VFNS"],
+            # APFEL++ has MZ = 91.1876 and sin^2(theta_W) = 0.23121 hard-coded
+            # (apfel/constants.h): use the same SIN2TW, and the MW that gives it
+            # in the G_mu scheme, MW = MZ * sqrt(1 - 0.23121), so that the card
+            # is consistent and yadism does not warn
+            "SIN2TW": [0.23121],
+            "MW": [79.953899],
         }
         return cartesian_product(sv)
 

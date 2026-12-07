@@ -3,6 +3,8 @@
 import numpy as np
 from eko import basis_rotation as br
 
+from yadism.coefficient_functions.coupling_constants import sin2theta_weak
+
 # Q2 knots specs
 NQ = 250
 QMIN = 1
@@ -81,6 +83,44 @@ def map_apfelpy_sf(init, observables, fns):
         return MAP_FFNS_NC
     if fns == "FFN0":
         return MAP_FFN0_NC
+
+
+def check_ew_parameters(ap, theory, rtol=1e-5):
+    r"""Check that the theory card matches the electroweak parameters of APFEL++.
+
+    APFEL++ computes the neutral-current charges from the constants ``ZMass``
+    and ``Sin2ThetaW`` compiled into the library (``apfel/constants.h``), which
+    cannot be changed at run time. A neutral-current benchmark is therefore
+    meaningful only if the theory card has the same :math:`M_Z` and the same
+    :math:`\sin^2\theta_W` (its ``SIN2TW``, or :math:`1 - M_W^2/M_Z^2` if it has
+    none).
+
+    Parameters
+    ----------
+    ap : module
+        the APFEL++ python wrapper
+    theory : dict
+        theory runcard
+    rtol : float
+        relative tolerance
+
+    Raises
+    ------
+    ValueError
+        if the theory card and APFEL++ disagree
+    """
+    mz = ap.constants.ZMass
+    sin2tw = ap.constants.Sin2ThetaW
+    mw = mz * np.sqrt(1.0 - sin2tw)
+    if not np.isclose(theory["MZ"], mz, rtol=rtol) or not np.isclose(
+        sin2theta_weak(theory), sin2tw, rtol=rtol
+    ):
+        raise ValueError(
+            f"APFEL++ has MZ = {mz} and sin^2(theta_W) = {sin2tw} hard-coded: "
+            f"for neutral currents use MZ = {mz}, SIN2TW = {sin2tw} and MW = {mw:.6f} "
+            f"in the theory card (found MZ = {theory['MZ']}, MW = {theory['MW']}, "
+            f"SIN2TW = {theory.get('SIN2TW')})"
+        )
 
 
 def couplings(ap, pids, proc_type, obs_name):
@@ -303,6 +343,9 @@ def compute_apfelpy_data(theory, observables, pdf):
         theory["mb"],
         theory["mt"],
     ]
+
+    if observables["prDIS"] == "NC":
+        check_ew_parameters(ap, theory)
 
     # Setting the theory
     fns = theory["FNS"]
