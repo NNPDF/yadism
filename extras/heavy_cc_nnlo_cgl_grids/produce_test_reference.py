@@ -5,18 +5,23 @@ function with the test function f of the test, at a few (x, xi):
 
     I = C_loc f(x) + int_x^1 dz [(C_reg + C_sing)(z) f(x/z)/z - C_sing(z) f(x)] - f(x) int_0^x dz C_sing(z)
 
-in the normalisation of yadism (an expansion in a_s = alpha_s/(4 pi)). This number does not depend on how the
-function is split into regular, singular and local parts, so it compares the two codes as a whole.
+in the normalisation, scheme and basis of the grids (see produce_grids.py). This number does not depend on how
+the function is split into regular, singular and local parts, so it compares the two codes as a whole.
 
     python produce_test_reference.py
 """
 
-import numpy as np
 import produce_grids as pg
 import scipy.integrate
 
 POINTS = [(0.02, 2.0), (0.1, 10.0), (0.4, 300.0)]  # (x, xi)
-ORDERS = {"q": (0, 1, 2), "g": (1, 2)}
+# channel -> (incoming partons of the code with their signs, perturbative orders)
+CHANNELS = {
+    "ns_even": ({"q": 1, "qbar": 1}, (0, 1, 2)),
+    "ns_odd": ({"q": 1, "qbar": -1}, (2,)),  # equal to ns_even below NNLO
+    "s": ({"ps": 1}, (2,)),
+    "g": ({"g": 1}, (1, 2)),
+}
 
 
 def f(y):
@@ -24,31 +29,38 @@ def f(y):
     return y**-0.2 * (1 - y) ** 3
 
 
-def convolution(order, channel, k, x, xi):
+def coefficient(order, partons, z, xi):
+    """Coefficient function of a channel: res[piece, kind], as in produce_grids.get_ci."""
+    if order == 2:
+        return sum(sign * pg.nnlo(parton, z, xi) for parton, sign in partons.items())
+    return sum(
+        sign * pg.get_ci(order, parton, z, xi) for parton, sign in partons.items()
+    )
+
+
+def convolution(order, partons, k, x, xi):
     """Convolution of the coefficient function with f at x."""
-    pg.ORDER = order
-    norm = 2.0**order
-    local = pg.get_ci(channel, 0.5, xi)[0, k]
+    local = coefficient(order, partons, 0.5, xi)[0, k]
     if order == 0:
-        return norm * local * f(x)
+        return local * f(x)
 
     def above(z):
-        res = pg.get_ci(channel, z, xi)
+        res = coefficient(order, partons, z, xi)
         return res[1, k] * f(x / z) / z - res[2, k] * f(x)
 
     opts = dict(epsabs=0, epsrel=1e-9, limit=400)
     upper = scipy.integrate.quad(above, x, 1, points=[0.5 * (1 + x)], **opts)[0]
     lower = scipy.integrate.quad(
-        lambda z: pg.get_ci(channel, z, xi)[2, k], 0, x, **opts
+        lambda z: coefficient(order, partons, z, xi)[2, k], 0, x, **opts
     )[0]
-    return norm * (local * f(x) + upper - lower * f(x))
+    return local * f(x) + upper - lower * f(x)
 
 
 if __name__ == "__main__":
-    for channel, orders in ORDERS.items():
+    for channel, (partons, orders) in CHANNELS.items():
         for order in orders:
             for x, xi in POINTS:
-                values = [convolution(order, channel, k, x, xi) for k in range(3)]
+                values = [convolution(order, partons, k, x, xi) for k in range(3)]
                 print(
                     f'    ("{channel}", {order}, {x}, {xi}): {[float(f"{v:.12g}") for v in values]},'
                 )

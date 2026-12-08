@@ -78,23 +78,19 @@ class ChargedCurrentBase(pc.PartonicChannel):
     :math:`A_L = A_2 - \lambda A_1`.
 
     At NNLO the coefficient functions are those of :cite:`Caola:2026kvl`, read from
-    the grids of :mod:`~yadism.coefficient_functions.heavy.cc_nnlo`. They are the
-    same functions for all structure functions, and enter without any
-    :attr:`sf_prefactor`.
+    the grids of :mod:`~yadism.coefficient_functions.heavy.cc_nnlo`, which hold each
+    structure function separately: they enter without any :attr:`sf_prefactor`.
 
     Parameters
     ----------
         m2hq : float
             heavy quark mass
-        nnlo : bool
-            activate the NNLO coefficient functions
     """
 
-    def __init__(self, *args, m2hq, nnlo=False):
+    def __init__(self, *args, m2hq):
         super().__init__(*args)
-        self.nnlo = nnlo
-        self.xi = self.ESF.Q2 / m2hq
         # common variables
+        self._xi = self.ESF.Q2 / m2hq
         self.labda = 1.0 / (1.0 + m2hq / self.ESF.Q2)
         self.x = self.ESF.x
         self.ka = 1.0 / self.labda * (1.0 - self.labda) * np.log(1.0 - self.labda)
@@ -110,42 +106,53 @@ class ChargedCurrentBase(pc.PartonicChannel):
         """
         return self.x / self.labda
 
-    def nnlo_reg(self, channel):
-        """Regular part at NNLO.
+    def nnlo_reg(self, coeff):
+        """Regular part of a |NNLO| coefficient function from the grids of :cite:`Caola:2026kvl`.
 
         Parameters
         ----------
-            channel : str
-                partonic channel, as in the names of the grids
+            coeff : str
+                coefficient function, as in the names of the grids, e.g. ``C2g``
 
         Returns
         -------
             callable
                 regular part
         """
-        kind = self.ESF.info.obs_name.kind[1]
-        coeff = cc_nnlo.interpolator(f"C{kind}{channel}")
-        return lambda z, _args: coeff(z, self.xi)
+        grid = cc_nnlo.interpolator(coeff, self.nf)
+        return lambda z, _args: grid(self._xi, z)
 
 
 class ChargedCurrentNonSinglet(ChargedCurrentBase):
     """Quark contributions"""
 
-    def NNLO(self):
-        r"""|ref| implements :eqref:`2.6` of :cite:`Caola:2026kvl`.
+    def nnlo(self, kind, parity):
+        r"""|NNLO| coefficient function from the grids of :cite:`Caola:2026kvl`.
 
         The plus distributions there are defined on :math:`0 \le z \le 1`, while
-        the convolution only reaches down to :math:`z = x`: the integral of the
-        singular part below :math:`x` is moved into the local part.
+        the convolution only reaches down to the convolution point
+        :math:`z = x/\lambda`: the integral of the singular part below it is moved
+        into the local part, as
+        :meth:`~yadism.coefficient_functions.partonic_channel.RSL.from_distr_coeffs`
+        does.
+
+        Parameters
+        ----------
+            kind : str
+                structure function, as in the names of the grids: ``2``, ``L`` or ``3``
+            parity : str
+                ``even`` or ``odd``; the singular and local parts are common to both
+
+        Returns
+        -------
+            RSL
+                coefficient function
         """
-        if not self.nnlo:
-            return None
-        kind = self.ESF.info.obs_name.kind[1]
         coeffs = [
-            cc_nnlo.local(kind)(self.xi),
-            *cc_nnlo.singular_coefficients(kind)(self.xi),
+            cc_nnlo.local(kind, self.nf)(self._xi),
+            *cc_nnlo.singular_coefficients(kind, self.nf)(self._xi),
         ]
-        return pc.RSL.from_distr_coeffs(self.nnlo_reg("q"), coeffs)
+        return pc.RSL.from_distr_coeffs(self.nnlo_reg(f"C{kind}ns_{parity}"), coeffs)
 
     def r_integral(self, x):
         r"""
@@ -249,12 +256,6 @@ class ChargedCurrentNonSinglet(ChargedCurrentBase):
 
 class ChargedCurrentGluon(ChargedCurrentBase):
     """Gluon contributions"""
-
-    def NNLO(self):
-        """|ref| implements :eqref:`2.6` of :cite:`Caola:2026kvl`."""
-        if not self.nnlo:
-            return None
-        return pc.RSL(self.nnlo_reg("g"))
 
     def h_g(self, z, cs):
         c0 = (
