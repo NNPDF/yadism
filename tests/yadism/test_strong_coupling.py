@@ -49,3 +49,15 @@ def test_nf():
 def test_unknown_fns():
     with pytest.raises(ValueError, match="not recognized"):
         StrongCoupling.from_theory({**theory, "FNS": "FONLL-C"})
+
+
+def test_pto_eko():
+    """In mixed schemes the running follows the order of the evolution."""
+    nlo = StrongCoupling.from_theory({**theory, "PTO": 1})
+    nnlo = StrongCoupling.from_theory({**theory, "PTO": 2})
+    mixed = StrongCoupling.from_theory({**theory, "PTO": 2, "PTOEKO": 1})
+    assert nlo.alpha_s(10.0) != nnlo.alpha_s(10.0)
+    assert mixed.alpha_s(10.0) == nlo.alpha_s(10.0)
+    # an empty entry is ignored
+    empty = StrongCoupling.from_theory({**theory, "PTO": 2, "PTOEKO": None})
+    assert empty.alpha_s(10.0) == nnlo.alpha_s(10.0)

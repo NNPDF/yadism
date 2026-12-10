@@ -44,13 +44,19 @@ class StrongCoupling:
         Parameters
         ----------
         theory : dict
-            theory runcard
+            theory runcard; the perturbative order of the running is
+            ``PTOEKO``, if present, and ``PTO`` otherwise
 
         Returns
         -------
         StrongCoupling
             created object
         """
+        # In mixed schemes (e.g. FONLL-B) the order of the coefficient functions,
+        # PTO, differs from the one of the evolution, PTOEKO, which is the one
+        # used downstream (pineko) to compute the coupling.
+        if theory.get("PTOEKO") is not None:
+            theory = {**theory, "PTO": theory["PTOEKO"]}
         new_eko_theory = runcards.Legacy(theory=theory, operator={}).new_theory
         method = runcards.Legacy.MOD_EV2METHOD.get(theory["ModEv"], theory["ModEv"])
         method = dictlike.load_enum(types.EvolutionMethod, method)
