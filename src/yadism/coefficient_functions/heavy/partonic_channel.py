@@ -4,6 +4,7 @@ from eko import constants
 from .. import partonic_channel as pc
 from .. import splitting_functions as split
 from ..special import li2
+from . import cc_nnlo
 
 
 class NeutralCurrentBase(pc.PartonicChannel):
@@ -76,6 +77,10 @@ class ChargedCurrentBase(pc.PartonicChannel):
     For all the other the factors have to be applied explicitly: e.g.
     :math:`A_L = A_2 - \lambda A_1`.
 
+    At NNLO the coefficient functions are those of :cite:`Caola:2026kvl`, read from
+    the grids of :mod:`~yadism.coefficient_functions.heavy.cc_nnlo`, which hold each
+    structure function separately: they enter without any :attr:`sf_prefactor`.
+
     Parameters
     ----------
         m2hq : float
@@ -85,6 +90,7 @@ class ChargedCurrentBase(pc.PartonicChannel):
     def __init__(self, *args, m2hq):
         super().__init__(*args)
         # common variables
+        self._xi = self.ESF.Q2 / m2hq
         self.labda = 1.0 / (1.0 + m2hq / self.ESF.Q2)
         self.x = self.ESF.x
         self.ka = 1.0 / self.labda * (1.0 - self.labda) * np.log(1.0 - self.labda)
@@ -100,9 +106,53 @@ class ChargedCurrentBase(pc.PartonicChannel):
         """
         return self.x / self.labda
 
+    def nnlo_reg(self, coeff):
+        """Regular part of a |NNLO| coefficient function from the grids of :cite:`Caola:2026kvl`.
+
+        Parameters
+        ----------
+            coeff : str
+                coefficient function, as in the names of the grids, e.g. ``C2g``
+
+        Returns
+        -------
+            callable
+                regular part
+        """
+        grid = cc_nnlo.interpolator(coeff, self.nf)
+        return lambda z, _args: grid(self._xi, z)
+
 
 class ChargedCurrentNonSinglet(ChargedCurrentBase):
     """Quark contributions"""
+
+    def nnlo(self, kind, parity):
+        r"""|NNLO| coefficient function from the grids of :cite:`Caola:2026kvl`.
+
+        The plus distributions there are defined on :math:`0 \le z \le 1`, while
+        the convolution only reaches down to the convolution point
+        :math:`z = x/\lambda`: the integral of the singular part below it is moved
+        into the local part, as
+        :meth:`~yadism.coefficient_functions.partonic_channel.RSL.from_distr_coeffs`
+        does.
+
+        Parameters
+        ----------
+            kind : str
+                structure function, as in the names of the grids: ``2``, ``L`` or ``3``
+            parity : str
+                ``even`` or ``odd``; the singular and local parts are common to both
+
+        Returns
+        -------
+            RSL
+                coefficient function
+        """
+        coeffs = [
+            cc_nnlo.local(kind, self.nf)(self._xi),
+            *cc_nnlo.singular_coefficients(kind, self.nf)(self._xi),
+        ]
+        return pc.RSL.from_distr_coeffs(self.nnlo_reg(f"C{kind}ns_{parity}"), coeffs)
 
     def r_integral(self, x):
         r"""
