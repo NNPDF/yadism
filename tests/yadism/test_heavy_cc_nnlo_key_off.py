@@ -304,10 +304,10 @@ REFERENCE = {
     ],
 }
 
-# the two codes add the same terms in a different order, so they differ by rounding only (2e-15 on
-# macOS); the margin allows for other platforms and scipy versions in the numerical integrations,
-# and is still far below any change of the physics
-RTOL = 1e-10
+# the two codes add the same terms in a different order, so on one machine they differ by rounding
+# only (2e-15 on macOS); the numerical integrations differ between platforms (2e-10 between this
+# reference, computed on macOS, and Linux), and any change of the physics is far larger than RTOL
+RTOL = 1e-8
 ATOL = 1e-14
 
 
