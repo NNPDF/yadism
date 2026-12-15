@@ -142,6 +142,10 @@ def update_fns(theory):
     else:
         raise ValueError(f"Scheme '{fns}' not recognized.")
 
+    # the asymptotic limit of the massive CC NNLO terms is not available yet
+    if theory.get("CC_NNLO_massive_CGL", 0) and fns != "FFNS":
+        raise ValueError("CC_NNLO_massive_CGL is only available in the FFNS")
+
     if "PTODIS" not in theory or theory["PTODIS"] is None:
         theory["PTODIS"] = theory["PTO"]
 

@@ -33,6 +33,7 @@ class MockSF:
         self.obs_name = on.ObservableName(n)
         self.coupling_constants = MockCouplingConstants(projectilePID)
         self.m2hq = [1.0, 2.0, 3.0]
+        self.theory = {"heavy_cc_nnlo": 0}
 
 
 class MockESF:
@@ -108,8 +109,12 @@ def test_generate_heavy_pc():
             for nf in [3, 4, 5]:
                 w = hker.generate(esf, nf, ihq=4)
                 gnorm = {3: 4, 4: 5, 5: 6}[nf]
-                # q, g
-                ps = [mkpc_odd(nf, 2, sgn, ihq_only=True), {21: gnorm}]
+                # the quark that couples to the boson: half of its weight in each of even and odd
+                q = mkpc_odd(nf, 1, sgn, ihq_only=True)
+                even = {**q, **{-pid: v for pid, v in q.items()}}
+                odd = {**q, **{-pid: -v for pid, v in q.items()}}
+                # ns even, g, s, ns odd
+                ps = [even, {21: gnorm}, dict.fromkeys(mkpids(nf), gnorm), odd]
                 check(ps, w)
 
 

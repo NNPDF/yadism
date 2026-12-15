@@ -23,6 +23,24 @@ class NonSinglet(pc.ChargedCurrentNonSinglet):
         return self.h_q(a, b1, b2)
 
 
+class NonSingletEven(NonSinglet):
+    def NNLO(self):
+        """|ref| implements :eqref:`2.6` of :cite:`Caola:2026kvl`."""
+        return self.nnlo("L", "even")
+
+
+class NonSingletOdd(NonSinglet):
+    def NNLO(self):
+        """|ref| implements :eqref:`2.6` of :cite:`Caola:2026kvl`."""
+        return self.nnlo("L", "odd")
+
+
+class Singlet(pc.ChargedCurrentBase):
+    def NNLO(self):
+        """|ref| implements :eqref:`2.6` of :cite:`Caola:2026kvl`."""
+        return RSL(self.nnlo_reg("CLs"))
+
+
 class Gluon(pc.ChargedCurrentGluon):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -49,3 +67,7 @@ class Gluon(pc.ChargedCurrentGluon):
             ) * as_norm
 
         return RSL(reg)
+
+    def NNLO(self):
+        """|ref| implements :eqref:`2.6` of :cite:`Caola:2026kvl`."""
+        return RSL(self.nnlo_reg("CLg"))

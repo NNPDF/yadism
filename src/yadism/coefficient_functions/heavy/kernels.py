@@ -48,17 +48,31 @@ def generate(esf, nf, ihq):
     pcs = import_pc_module(kind, esf.process)
     m2hq = esf.info.m2hq[ihq - 4]
     if esf.process == "CC":
-        w = kernels.cc_weights(
+        weights_args = (
             esf.info.coupling_constants,
             esf.Q2,
             br.quark_names[ihq - 1],
             nf,
             is_pv,
         )
-        return (
-            kernels.Kernel(w["ns"], pcs.NonSinglet(esf, nf, m2hq=m2hq)),
-            kernels.Kernel(w["g"], pcs.Gluon(esf, nf, m2hq=m2hq)),
+        # the non-singlet is split into even and odd, as in light: the antiquark contributes from NNLO
+        w_even = kernels.cc_weights_even(*weights_args)
+        w_odd = kernels.cc_weights_odd(*weights_args)
+        # gluon and pure singlet have the weights of cc_weights, which carry the sign of the
+        # parity-violating structure functions for a W-; those of cc_weights_even do not,
+        # since light has no such channels there
+        w = kernels.cc_weights(*weights_args)
+        # the NNLO grids are available for charm only
+        max_order = None if esf.info.theory["heavy_cc_nnlo"] and ihq == 4 else 1
+        ns_even = kernels.Kernel(
+            w_even["ns"], pcs.NonSingletEven(esf, nf, m2hq=m2hq), max_order
         )
+        g = kernels.Kernel(w["g"], pcs.Gluon(esf, nf, m2hq=m2hq), max_order)
+        s = kernels.Kernel(w["s"], pcs.Singlet(esf, nf, m2hq=m2hq), max_order)
+        ns_odd = kernels.Kernel(
+            w_odd["ns"], pcs.NonSingletOdd(esf, nf, m2hq=m2hq), max_order
+        )
+        return (ns_even, g, s, ns_odd)
     else:
         # F3 is a non-singlet quantity and hence has neither gluon nor singlet-like contributions
         if is_pv:
