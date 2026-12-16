@@ -142,9 +142,10 @@ def update_fns(theory):
     else:
         raise ValueError(f"Scheme '{fns}' not recognized.")
 
-    # the asymptotic limit of the massive CC NNLO terms is not available yet
-    if theory.get("CC_NNLO_massive_CGL", 0) and fns != "FFNS":
-        raise ValueError("CC_NNLO_massive_CGL is only available in the FFNS")
+    # FONLL needs F^(3) - F^(3,0) to vanish at large Q^2, which in the quark channel requires the
+    # process with three heavy quarks in the final state (not available yet)
+    if theory.get("CC_NNLO_massive_CGL", 0) and fns not in ("FFNS", "FFN0"):
+        raise ValueError("CC_NNLO_massive_CGL is only available in the FFNS and FFN0")
 
     if "PTODIS" not in theory or theory["PTODIS"] is None:
         theory["PTODIS"] = theory["PTO"]

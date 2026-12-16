@@ -48,29 +48,18 @@ def generate(esf, nf, ihq):
     pcs = import_pc_module(kind, esf.process)
     m2hq = esf.info.m2hq[ihq - 4]
     if esf.process == "CC":
-        weights_args = (
-            esf.info.coupling_constants,
-            esf.Q2,
-            br.quark_names[ihq - 1],
-            nf,
-            is_pv,
+        w = cc_weights(
+            esf.info.coupling_constants, esf.Q2, br.quark_names[ihq - 1], nf, is_pv
         )
-        # the non-singlet is split into even and odd, as in light: the antiquark contributes from NNLO
-        w_even = kernels.cc_weights_even(*weights_args)
-        w_odd = kernels.cc_weights_odd(*weights_args)
-        # gluon and pure singlet have the weights of cc_weights, which carry the sign of the
-        # parity-violating structure functions for a W-; those of cc_weights_even do not,
-        # since light has no such channels there
-        w = kernels.cc_weights(*weights_args)
         # the NNLO grids are available for charm only
         max_order = None if esf.info.theory["heavy_cc_nnlo"] and ihq == 4 else 1
         ns_even = kernels.Kernel(
-            w_even["ns"], pcs.NonSingletEven(esf, nf, m2hq=m2hq), max_order
+            w["ns_even"], pcs.NonSingletEven(esf, nf, m2hq=m2hq), max_order
         )
         g = kernels.Kernel(w["g"], pcs.Gluon(esf, nf, m2hq=m2hq), max_order)
         s = kernels.Kernel(w["s"], pcs.Singlet(esf, nf, m2hq=m2hq), max_order)
         ns_odd = kernels.Kernel(
-            w_odd["ns"], pcs.NonSingletOdd(esf, nf, m2hq=m2hq), max_order
+            w["ns_odd"], pcs.NonSingletOdd(esf, nf, m2hq=m2hq), max_order
         )
         return (ns_even, g, s, ns_odd)
     else:
@@ -143,6 +132,44 @@ def generate_missing(esf, nf, ihq, icoupl=None):
     pcs = import_pc_module(kind, esf.process)
     m2hq = esf.info.m2hq[ihq - 4]
     return (kernels.Kernel(weights["ns"], pcs.NonSinglet(esf, nf, m2hq=m2hq)),)
+
+
+def cc_weights(coupling_constants, Q2, cc_mask, nf, is_pv):
+    """
+    Compute heavy CC weights, also used by the asymptotic (massless-limit) kernels.
+
+    The non-singlet is split into even and odd, as in light: the antiquark contributes from NNLO.
+    Gluon and pure singlet have the weights of :func:`yadism.coefficient_functions.kernels.cc_weights`,
+    which carry the sign of the parity-violating structure functions for a W-; those of
+    :func:`yadism.coefficient_functions.kernels.cc_weights_even` do not, since light has no such
+    channels there.
+
+    Parameters
+    ----------
+    coupling_constants : CouplingConstants
+        manager for coupling constants
+    Q2 : float
+        boson virtuality
+    cc_mask : str
+        participating flavors on the weak current
+    nf : int
+        number of light flavors
+    is_pv : bool
+        True if observable violates parity conservation
+
+    Returns
+    -------
+    weights : dict
+        mapping channel (ns_even, ns_odd, g, s) -> pid -> weight
+    """
+    args = (coupling_constants, Q2, cc_mask, nf, is_pv)
+    w = kernels.cc_weights(*args)
+    return dict(
+        ns_even=kernels.cc_weights_even(*args)["ns"],
+        ns_odd=kernels.cc_weights_odd(*args)["ns"],
+        g=w["g"],
+        s=w["s"],
+    )
 
 
 def nc_weights(coupling_constants, Q2, nf, ihq, is_pv):

@@ -82,7 +82,6 @@ class Kernel:
         """Abstract classification in physical channels."""
         cls = str(type(self.coeff)).split("'")[1].split(".")[-1]
 
-        # TODO: remove AsyQuark for AsyNonSinglet
         if "NonSinglet" in cls or "Quark" in cls:
             return "non-singlet"
         elif "Singlet" in cls:
