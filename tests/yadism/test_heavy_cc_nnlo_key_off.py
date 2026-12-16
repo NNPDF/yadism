@@ -4,12 +4,14 @@ The massive CC NNLO coefficient functions of :cite:`Caola:2026kvl` come with a r
 kernels in the channel structure of the light ones (non-singlet even and odd, gluon, singlet). With the
 key off (or absent, as in every existing theory card) yadism must give exactly what it gave before.
 
-The test runs yadism in the FFNS with n_f = 3 for F2, FL and F3 of charm, for a neutrino and an
-antineutrino beam, and compares each perturbative order, scale logarithms included, with values of yadism
-master. To keep the reference short, the operators (a matrix over partons and x-grid) are contracted with
-a fixed toy PDF, different for every parton.
+The test runs yadism in the FFNS with n_f = 3, and in its massless limit FFN0 (whose CC kernels have been
+rewritten in the same way), for F2, FL and F3 of charm, for a neutrino and an antineutrino beam, and compares
+each perturbative order, scale logarithms included, with values of yadism master. To keep the reference
+short, the operators (a matrix over partons and x-grid) are contracted with a fixed toy PDF, different for
+every parton.
 
-REFERENCE was printed by running this file as a script in a checkout of yadism master at 4ca38baf:
+REFERENCE (FFNS) and REFERENCE_FFN0 were printed by running this file as a script in a checkout of yadism
+master at 4ca38baf:
 
     python tests/yadism/test_heavy_cc_nnlo_key_off.py
 
@@ -76,7 +78,7 @@ def toy_pdf(pids):
     return np.array([(1.0 + 0.1 * i) * shape for i in range(len(pids))])
 
 
-def contracted_results(projectile, extra_theory):
+def contracted_results(projectile, extra_theory, fns="FFNS"):
     """For each observable and point, the operator of each order contracted with the toy PDF."""
     observables = dict(
         interpolation_xgrid=XGRID,
@@ -90,7 +92,9 @@ def contracted_results(projectile, extra_theory):
         NCPositivityCharge=None,
         observables={obs: POINTS for obs in OBSERVABLES},
     )
-    out = runner.Runner({**THEORY, **extra_theory}, observables).get_result()
+    out = runner.Runner(
+        {**THEORY, "FNS": fns, **extra_theory}, observables
+    ).get_result()
     pdf = toy_pdf(out["pids"])
     res = {}
     for obs in OBSERVABLES:
@@ -304,6 +308,29 @@ REFERENCE = {
     ],
 }
 
+# fmt: off
+REFERENCE_FFN0 = {
+    ('neutrino', 'F2_charm', 0): [0.006346044349857239, 0.5211033853995215, 0.11314754785896583, 0.0, -4.689930468595692, 23.70450059567965, -1.0183279307306925, 5.197075493204952, 0.0],
+    ('neutrino', 'F2_charm', 1): [0.1550616915974453, 0.7741538827870603, 0.48875228559040623, 0.0, -6.967384945083541, 5.043186520805627, -4.398770570313657, 2.8845668314149573, 0.0],
+    ('neutrino', 'F2_charm', 2): [0.36808168261054486, -2.801864225057983, -0.5750783122978551, 0.0, 25.216778025521837, -4.154757519082444, 5.175704810680694, -3.7525582357750165, 0.0],
+    ('neutrino', 'FL_charm', 0): [0.0, 0.07171370324297222, 0.0, 0.0, -0.6454233291867498, 19.488232196781503, 0.0, 0.0, 0.0],
+    ('neutrino', 'FL_charm', 1): [0.0, 0.804274297465415, 0.0, 0.0, -7.238468677188735, 8.039574347278199, 0.0, 0.0, 0.0],
+    ('neutrino', 'FL_charm', 2): [0.0, 0.7655507253375211, 0.0, 0.0, -6.88995652803769, -3.8483793445054086, 0.0, 0.0, 0.0],
+    ('neutrino', 'F3_charm', 0): [0.0013306892874860587, -0.005898274832921449, 0.11314754785896583, 0.0, 0.05308447349629308, 6.384830122739997, -1.0183279307306925, 5.197075493204952, 0.0],
+    ('neutrino', 'F3_charm', 1): [0.03251457451803488, -1.4833509013838329, 0.48875228559040623, 0.0, 13.350158112454498, -3.6318801537380776, -4.398770570313657, 2.8845668314149573, 0.0],
+    ('neutrino', 'F3_charm', 2): [0.07718230837461987, 1.0543261255632503, -0.5750783122978551, 0.0, -9.488935130069251, 3.9941968731857243, 5.175704810680694, -3.7525582357750165, 0.0],
+    ('antineutrino', 'F2_charm', 0): [0.006771038120959695, 0.5720422665693932, 0.08580990949497198, 0.0, -5.148380399124537, 23.189234396337987, -0.7722891854547479, 4.996276377024803, 0.0],
+    ('antineutrino', 'F2_charm', 1): [0.16544615307178195, 1.3694589656675107, 0.36778767100225374, 0.0, -12.325130691007601, 4.847972558394121, -3.3100890390202835, 2.6317891996257403, 0.0],
+    ('antineutrino', 'F2_charm', 2): [0.39273206539110506, -3.9147894300773904, -0.3909472683243748, 0.0, 35.233104870696515, -4.025953491128738, 3.518525414919373, -2.66385549455655, 0.0],
+    ('antineutrino', 'FL_charm', 0): [0.0, 0.07504983954609068, 0.0, 0.0, -0.6754485559148161, 19.36711435540249, 0.0, 0.0, 0.0],
+    ('antineutrino', 'FL_charm', 1): [0.0, 0.8457914718515528, 0.0, 0.0, -7.612123246663974, 7.889692086426126, 0.0, 0.0, 0.0],
+    ('antineutrino', 'FL_charm', 2): [0.0, 0.8096396454665552, 0.0, 0.0, -7.286756809198996, -3.295533089918907, 0.0, 0.0, 0.0],
+    ('antineutrino', 'F3_charm', 0): [0.0013306892874860592, 0.13003755813593182, -0.08580990949497198, 0.0, -1.170338023223386, -6.069401598636356, 0.7722891854547479, -4.996276377024803, 0.0],
+    ('antineutrino', 'F3_charm', 1): [0.032514574518034904, 1.5109512500728777, -0.36778767100225374, 0.0, -13.598561250655898, 3.752588370982332, 3.3100890390202835, -2.6317891996257403, 0.0],
+    ('antineutrino', 'F3_charm', 2): [0.07718230837461988, -2.9055450913233387, 0.3909472683243748, 0.0, 26.149905821910046, -3.4544374598087475, -3.518525414919373, 2.66385549455655, 0.0],
+}
+# fmt: on
+
 # the two codes add the same terms in a different order, so on one machine they differ by rounding
 # only (2e-15 on macOS); the numerical integrations differ between platforms (2e-10 between this
 # reference, computed on macOS, and Linux), and any change of the physics is far larger than RTOL
@@ -311,21 +338,32 @@ RTOL = 1e-8
 ATOL = 1e-14
 
 
+@pytest.mark.parametrize("fns", ["FFNS", "FFN0"])
 @pytest.mark.parametrize("extra_theory", [{}, {"CC_NNLO_massive_CGL": 0}])
 @pytest.mark.parametrize("projectile", PROJECTILES)
-def test_key_off_reproduces_master(projectile, extra_theory):
-    res = contracted_results(projectile, extra_theory)
+def test_key_off_reproduces_master(projectile, extra_theory, fns):
+    reference = REFERENCE if fns == "FFNS" else REFERENCE_FFN0
+    res = contracted_results(projectile, extra_theory, fns)
     for (obs, ipoint), values in res.items():
-        ref = REFERENCE[(projectile, obs, ipoint)]
+        ref = reference[(projectile, obs, ipoint)]
         np.testing.assert_allclose(
-            values, ref, rtol=RTOL, atol=ATOL, err_msg=f"{projectile} {obs} {ipoint}"
+            values,
+            ref,
+            rtol=RTOL,
+            atol=ATOL,
+            err_msg=f"{fns} {projectile} {obs} {ipoint}",
         )
 
 
 if __name__ == "__main__":
-    for projectile in PROJECTILES:
-        for (obs, ipoint), values in contracted_results(projectile, {}).items():
-            print(f'    ("{projectile}", "{obs}", {ipoint}): [')
-            for v in values:
-                print(f"        {v!r},")
-            print("    ],")
+    for fns, name in (("FFNS", "REFERENCE"), ("FFN0", "REFERENCE_FFN0")):
+        print(f"{name} = {{")
+        for projectile in PROJECTILES:
+            for (obs, ipoint), values in contracted_results(
+                projectile, {}, fns
+            ).items():
+                print(f'    ("{projectile}", "{obs}", {ipoint}): [')
+                for v in values:
+                    print(f"        {v!r},")
+                print("    ],")
+        print("}")

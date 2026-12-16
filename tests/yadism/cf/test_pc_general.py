@@ -48,8 +48,8 @@ class TestFloat:
             hf2cc.NonSinglet(MockESF(x, Q2), 3, m2hq=M2hq),
             hf3cc.NonSinglet(MockESF(x, Q2), 4, m2hq=M2hq),
             hflcc.NonSinglet(MockESF(x, Q2), 5, m2hq=M2hq),
-            af2cc.AsyQuark(MockESF(x, Q2), 6, m2hq=M2hq),
-            af3cc.AsyQuark(MockESF(x, Q2), 3, m2hq=M2hq),
+            af2cc.AsyNonSinglet(MockESF(x, Q2), 6, m2hq=M2hq),
+            af3cc.AsyNonSinglet(MockESF(x, Q2), 3, m2hq=M2hq),
             lf2cc.NonSingletEven(MockESF(x, Q2), nf=nf),
             lf3cc.NonSingletEven(MockESF(x, Q2), nf=nf),
             lf2cc.NonSingletOdd(MockESF(x, Q2), nf=nf),
@@ -67,7 +67,7 @@ class TestFloat:
 
         # LO=0
         for pc in [
-            aflcc.AsyQuark(MockESF(x, Q2), 3, m2hq=M2hq),
+            aflcc.AsyNonSinglet(MockESF(x, Q2), 3, m2hq=M2hq),
             lflcc.NonSingletEven(MockESF(x, Q2), nf=nf),
             lflcc.NonSingletOdd(MockESF(x, Q2), nf=nf),
         ]:

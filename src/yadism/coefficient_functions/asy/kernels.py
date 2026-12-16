@@ -87,16 +87,20 @@ def generate_heavy_asy(esf, nf, pto_evol, ihq):
     m2hq = esf.info.m2hq[ihq - 4]
     asys = []
     if esf.process == "CC":
-        wa = kernels.cc_weights(
-            esf.info.coupling_constants,
-            esf.Q2,
-            br.quark_names[ihq - 1],
-            nf,
-            is_pv,
+        # the channels and weights of heavy.kernels.generate, of which these are the massless limit
+        w = heavy.kernels.cc_weights(
+            esf.info.coupling_constants, esf.Q2, br.quark_names[ihq - 1], nf, is_pv
         )
+        # the O(a_s^2) terms are switched on with those of heavy, for charm only; the order is not cut
+        # with max_order, since the quark channels inherit the N3LO of light
+        cc_nnlo = bool(esf.info.theory["heavy_cc_nnlo"]) and ihq == 4
+        args = (esf, nf)
+        kwargs = dict(m2hq=m2hq, cc_nnlo=cc_nnlo)
         asys = [
-            kernels.Kernel(wa["ns"], asy_cfs.AsyQuark(esf, nf, m2hq=m2hq)),
-            kernels.Kernel(wa["g"], asy_cfs.AsyGluon(esf, nf, m2hq=m2hq)),
+            kernels.Kernel(w["ns_even"], asy_cfs.AsyNonSingletEven(*args, **kwargs)),
+            kernels.Kernel(w["g"], asy_cfs.AsyGluon(*args, **kwargs)),
+            kernels.Kernel(w["s"], asy_cfs.AsySinglet(*args, **kwargs)),
+            kernels.Kernel(w["ns_odd"], asy_cfs.AsyNonSingletOdd(*args, **kwargs)),
         ]
     else:
         asy_weights = heavy.kernels.nc_weights(

@@ -37,3 +37,10 @@ at points between the nodes.
 The reference values in `tests/yadism/cf/test_cc_nnlo_kernels.py`, which compare the heavy charged-current
 channels of yadism with that code at LO, NLO and NNLO, are written by `python produce_test_reference.py`.
 Rerun it, and `produce_grids.py`, whenever the version of the code changes.
+
+The reference values in `tests/yadism/cf/test_cc_nnlo_asy.py` are written by `produce_asy_reference.py`:
+`python produce_asy_reference.py asymptotic` gives the asymptotic coefficient functions of Blümlein,
+Hasselhuhn and Pfoh as coded there (process code 2), against which the test checks the Python translation in
+`asy/raw_cc.py`; `python produce_asy_reference.py three-charm` gives the three-charm process (e.g.
+$W^+ s \to c\,c\bar c$, process code 6, not in yadism yet), which the massive quark channel needs to reach
+its massless limit.
