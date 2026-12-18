@@ -1,9 +1,11 @@
 import numpy as np
+from eko import interpolation
 from ekore import harmonics
 from ekore.anomalous_dimensions.unpolarized.space_like import as1, as2
 from scipy import integrate
 
 from yadism.coefficient_functions import splitting_functions as sf
+from yadism.esf import conv
 
 
 def mellin_transform(rsl, N):
@@ -119,11 +121,78 @@ class BenchmarkSFEKO:
                     np.testing.assert_allclose(y_qggg[0], e_qggg, atol=1e-12)
 
 
-# class TestConv:
-#     def test_pqg0pgq0(self):
-#         nf = 3
-#         i = interpolation.InterpolatorDispatcher(interpolation.make_grid(30,20),4,mode_N=False)
-#         o_pqg = conv.convolve_operator(sf.lo.pqg(nf), i)
-#         o_pgq = conv.convolve_operator(sf.nlo.pgq0(nf),i)
-#         o_pqg0pgq0 = conv.convolve_operator(sf.nlo.pqg0pgg0(nf),i)
-#         np.testing.assert_allclose(o_pqg0pgq0[0], o_pqg[0] @ o_pgq[0])
+# x-space checks
+# --------------
+# yadism convolves a kernel K = reg + [sing]_+ + c delta(1-z) with a function f as
+#
+#   (K \otimes f)(x) = int_x^1 dz { reg(z) f(x/z)/z + sing(z) [f(x/z)/z - f(x)] }
+#                + loc(x) f(x),
+#
+# so the local part must be loc(x) = c - int_0^x sing(z) dz: it carries the
+# [0, x] piece of the plus prescription. Mellin moments (the benchmarks above)
+# only probe loc(0) = c, so they cannot detect a wrong x dependence of loc.
+# The tests below check the x-space representation directly.
+
+KERNELS_WITH_PLUS_PART = [
+    sf.lo.pqq,  # P_qq^(0)
+    sf.nlo.pgg0,  # P_gg^(0)
+    sf.nlo.pqq1,  # P_qq^(1)
+    sf.nlo.pnsp1,  # P_ns+^(1)
+    sf.nlo.pnsm1,  # P_ns-^(1)
+    sf.nlo.pqq0_2,  # P_qq^(0) \otimes P_qq^(0)
+]
+
+
+def test_loc_compensates_sing():
+    """loc(x) = loc(0) - int_0^x sing for every kernel with a plus distribution."""
+    for nf in [3, 4, 5]:
+        for kernel in KERNELS_WITH_PLUS_PART:
+            rsl = kernel(nf)
+            loc0 = rsl.loc(0.0, rsl.args["loc"])
+            for x in (0.01, 0.1, 0.5, 0.9, 0.99):
+                integral = integrate.quad(
+                    lambda z: rsl.sing(z, rsl.args["sing"]),
+                    0.0,
+                    x,
+                    limit=200,
+                    epsabs=1e-13,
+                )[0]
+                np.testing.assert_allclose(
+                    rsl.loc(x, rsl.args["loc"]), loc0 - integral, rtol=1e-9, atol=1e-10
+                )
+
+
+# (convolution of two LO kernels, (first factor, second factor))
+CONVOLUTIONS = [
+    (sf.nlo.pqq0_2, (sf.lo.pqq, sf.lo.pqq)),
+    (sf.nlo.pqq0pqg0, (sf.lo.pqq, sf.lo.pqg)),
+    (sf.nlo.pqg0pgg0, (sf.lo.pqg, sf.nlo.pgg0)),
+    (sf.nlo.pqg0pgq0, (sf.lo.pqg, sf.nlo.pgq0)),
+]
+
+
+def test_convolutions_in_x_space():
+    """The analytic convolutions P_a^(0) x P_b^(0) used in the NNLO scale
+    variations must equal the two LO kernels applied one after the other.
+
+    The operators are computed on an interpolation grid with
+    :func:`yadism.esf.conv.convolve_operator`, and applied to a smooth,
+    PDF-like test function. The two sides differ by the interpolation error
+    (a few permille on this grid), while a wrong x dependence of the local
+    part gives differences of order one.
+    """
+    interpolator = interpolation.InterpolatorDispatcher(
+        interpolation.make_grid(10, 30, x_min=1e-3), 4, mode_N=False
+    )
+    xgrid = interpolator.xgrid.raw
+    pdf = xgrid**0.5 * (1.0 - xgrid) ** 3
+    # away from the edges of the grid, where the interpolation is less precise
+    inner = (xgrid > 0.01) & (xgrid < 0.95)
+    for nf in [3, 5]:
+        for product, (first, second) in CONVOLUTIONS:
+            o_first = conv.convolve_operator(first(nf), interpolator)[0]
+            o_second = conv.convolve_operator(second(nf), interpolator)[0]
+            o_product = conv.convolve_operator(product(nf), interpolator)[0]
+            np.testing.assert_allclose(
+                (pdf @ o_product)[inner], (pdf @ o_second @ o_first)[inner], rtol=1e-2
+            )

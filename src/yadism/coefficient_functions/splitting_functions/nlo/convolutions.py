@@ -17,7 +17,8 @@ def pqq0_2_sing(z, _args):
 
 @nb.njit(cache=True)
 def pqq0_2_loc(z, _args):
-    return (CF**2*(27 + 8*np.pi**2 + 12*(3 - 4*np.log(1 - z))*np.log(1 - z) - 48*li2(1 - z)))/3.
+    l1 = np.log(1 - z)
+    return CF**2*(9 + 24*l1 + 16*l1**2 + 16*li2(1 - z) - 8*np.pi**2/3)
 
 @nb.njit(cache=True)
 def pqq0pqg0_reg(z,args):

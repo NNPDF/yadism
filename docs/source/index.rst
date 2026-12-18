@@ -78,6 +78,7 @@ In particular:
    theory/fns.rst
    theory/scale-variations.rst
    theory/smallx.rst
+   theory/TMC.rst
    Misc <theory/misc.rst>
 
    zzz-refs.rst
