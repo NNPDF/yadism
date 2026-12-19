@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Strip ahead-of-time type signatures from `@nb.njit` kernels to recover true just-in-time compilation behavior. ([#394](https://github.com/NNPDF/yadism/pull/394))
 
 ### Fixed
-- Fix the normalization of the gluon and singlet contributions to charged-current heavy quark production when the heavy quark is not the first inactive flavor (e.g. bottom with `NfFF = 3`, top with `NfFF = 4`), which was a factor 2 too small.
+- Fix the normalization of the gluon and singlet contributions to charged-current heavy quark production when the heavy quark is not the first inactive flavor (e.g. bottom with `NfFF = 3`, top with `NfFF = 4`), which was a factor 2 too small. Transitions between two inactive quarks are still counted from the end of the produced quark only (e.g. $t$-$b$ for top with `NfFF = 3`).
+- When a theory card is applied to an output, evaluate the strong coupling at $Q^2 \xi_R^2$ directly instead of squaring its square root, which could move a scale across a flavor threshold.
 - Fix the sign of the gluon and singlet contributions to the charged-current $F_3$ for heavy bottom production, which depends on the heavy flavor (a $W^+$ produces $c$ but $\bar b$) and not only on the charge of the $W$.
 - Fix factorization scale variations for quarks at NNLO. ([#415](https://github.com/NNPDF/yadism/pull/415))
 - Report NaNs replaced by zero in the output only when there are any, once per observable, with their number and kinematic points; the message was previously logged for every point. ([#416](https://github.com/NNPDF/yadism/pull/416))

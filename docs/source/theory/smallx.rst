@@ -105,7 +105,10 @@ of active flavors of the coefficient function, and stores
     nothing can prevent it for an exported PineAPPL grid. The reference are
     the values of :math:`\alpha_s(Q^2)` which have been used, stored in the
     output (``smallx``, entry ``alphas``), and not the theory card attached to
-    it, which could be edited.
+    it, which could be edited. They are identified by the exact value of
+    :math:`Q^2`, and a theory card is applied without taking the square root
+    of the scale, since points next to a flavor threshold would otherwise be
+    attributed to the wrong side.
 
 The resummation is activated by the theory card entry ``smallx_res``:
 

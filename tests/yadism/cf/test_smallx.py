@@ -5,6 +5,7 @@ from eko import basis_rotation as br
 import yadism
 from yadism import hell
 from yadism import observable_name as on
+from yadism.strong_coupling import StrongCoupling
 from yadism.coefficient_functions import Combiner
 from yadism.coefficient_functions import kernels as ker
 from yadism.coefficient_functions.light import f2_nc as light_f2
@@ -683,3 +684,50 @@ class TestRunner:
                     np.testing.assert_allclose(
                         weights, expected[hq][kind], err_msg=f"{name} nf={nf}"
                     )
+
+    def test_coupling_at_thresholds(self, fake_hell):
+        """The reference coupling is found by the exact scale, and the scale
+        is not moved across a flavor threshold by a square root."""
+
+        class ToyPDF:
+            def xfxQ2(self, pid, x, _Q2):
+                return (1.0 - x) ** 4 if pid == 21 else 0.0
+
+            def hasFlavor(self, pid):
+                return pid == 21
+
+        mb = 4.92
+        thr = mb**2
+        theory = {**sx_theory, "PTO": 2, "mb": mb, "kbThr": 1.0}
+        # two scales closer than any tolerance, on the two sides
+        q2s = [thr * (1 - 1e-11), thr * (1 + 1e-11)]
+        obs = {**sx_obs, "observables": {"F2_light": [dict(x=xgrid[1], Q2=q) for q in q2s]}}
+        out = yadism.run_yadism(theory, obs)
+        (lo, a_lo), (hi, a_hi) = out["smallx"]["alphas"]
+        assert [lo, hi] == q2s
+        # NNLO matching: the coupling is discontinuous
+        assert abs(a_hi / a_lo - 1) > 1e-4
+        out.apply_pdf(ToyPDF())
+        # the last point below the threshold: its square root squares onto it
+        below = np.nextafter(thr, 0)
+        assert below < thr <= np.sqrt(below) ** 2
+        obs = {**sx_obs, "observables": {"F2_light": [dict(x=xgrid[1], Q2=below)]}}
+        out = yadism.run_yadism(theory, obs)
+        np.testing.assert_allclose(out["smallx"]["alphas"][0][1], a_lo, rtol=1e-8)
+        res = out.apply_pdf(ToyPDF())["F2_light"][0]["result"]
+        # also the fixed order terms use the coupling of the right side
+        fo = yadism.run_yadism({**theory, "smallx_res": 0}, obs)
+        sc = StrongCoupling.from_theory(theory)
+        direct = fo.apply_pdf_alphas_alphaqed_xir_xif(
+            ToyPDF(), lambda _mu: sc.alpha_s(below), lambda _mu: 0.0, 1.0, 1.0
+        )["F2_light"][0]["result"]
+        np.testing.assert_allclose(
+            fo.apply_pdf(ToyPDF())["F2_light"][0]["result"], direct, rtol=1e-12
+        )
+        assert np.isfinite(res)
+        # external callbacks keep the convention of a function of mu
+        mus = []
+        fo.apply_pdf_alphas_alphaqed_xir_xif(
+            ToyPDF(), lambda mu: mus.append(mu) or 0.2, lambda _mu: 0.0, 2.0, 1.0
+        )
+        np.testing.assert_allclose(mus, [2.0 * np.sqrt(below)])

@@ -56,6 +56,33 @@ class MaskedPDF:
         return self.parent.xfxQ2(pid, x, Q2) if pid in self.active_pids else 0.0
 
 
+class CouplingOfScale:
+    r"""Strong coupling as a function of the renormalization scale.
+
+    It follows the public convention of the callbacks, i.e. it is a function
+    of :math:`\mu_R` (linear), but it can also be evaluated directly at
+    :math:`\mu_R^2` with :meth:`at_mu2`. Internally the latter is used: a
+    scale which is one floating point number below a flavor threshold can be
+    exactly on it after taking the square root and squaring again, and would
+    then get the coupling of the other side.
+
+    Parameters
+    ----------
+    strong_coupling : yadism.strong_coupling.StrongCoupling
+        running coupling
+    """
+
+    def __init__(self, strong_coupling):
+        self.strong_coupling = strong_coupling
+
+    def __call__(self, muR):
+        return self.strong_coupling.alpha_s(muR**2)
+
+    def at_mu2(self, mu2):
+        r"""Evaluate at the squared scale :math:`\mu_R^2`."""
+        return self.strong_coupling.alpha_s(mu2)
+
+
 class Output(dict):
     """Wrapper for the output to help with application to PDFs and dumping to file."""
 
@@ -88,7 +115,9 @@ class Output(dict):
         Parameters
         ----------
         alpha_s : callable
-            :math:`\alpha_s(\mu_R)`, the running strong coupling
+            :math:`\alpha_s(\mu_R)`, the running strong coupling; if it
+            provides ``at_mu2`` (see :class:`CouplingOfScale`) it is evaluated
+            at :math:`Q^2` without taking the square root
 
         Raises
         ------
@@ -99,19 +128,17 @@ class Output(dict):
         if not self.is_smallx_resummed:
             return
         # the values used by the calculation, if they have been stored
+        # (exact scales as keys: two scales can be arbitrarily close and on
+        # different sides of a flavor threshold)
         stored = (self.get("smallx") or {}).get("alphas")
+        stored = {float(sq2): float(salphas) for sq2, salphas in stored or []}
         ref = None
         q2s = set()
         for obs in self:
             if on.ObservableName.is_valid(obs) and self[obs] is not None:
                 q2s.update(float(kin.Q2) for kin in self[obs])
         for q2 in sorted(q2s):
-            expected = None
-            if stored is not None:
-                for sq2, salphas in stored:
-                    if np.isclose(sq2, q2, rtol=1e-10, atol=0.0):
-                        expected = float(salphas)
-                        break
+            expected = stored.get(q2)
             if expected is None:
                 # outputs computed before the values were stored: reconstruct
                 # them from the theory card
@@ -125,7 +152,10 @@ class Output(dict):
                 if ref is None:
                     ref = StrongCoupling.from_theory(self.theory)
                 expected = ref.alpha_s(q2)
-            given = alpha_s(np.sqrt(q2))
+            if hasattr(alpha_s, "at_mu2"):
+                given = alpha_s.at_mu2(q2)
+            else:
+                given = alpha_s(np.sqrt(q2))
             if not np.isclose(given, expected, rtol=SMALLX_ALPHAS_RTOL, atol=0.0):
                 raise ValueError(
                     "The output contains small-x resummed contributions, which are"
@@ -172,7 +202,7 @@ class Output(dict):
 
         """
         sc = StrongCoupling.from_theory(theory)
-        alpha_s = lambda muR: sc.alpha_s(muR**2)
+        alpha_s = CouplingOfScale(sc)
         alpha_qed = lambda _muR: theory["alphaqed"]
         return self.apply_pdf_alphas_alphaqed_xir_xif(
             lhapdf_like, alpha_s, alpha_qed, theory["XIR"], theory["XIF"]

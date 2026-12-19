@@ -80,7 +80,13 @@ class ESFResult:
         res = 0
         err = 0
         # join elements
-        a_s = alpha_s(np.sqrt(self.Q2) * xiR) / (4 * np.pi)
+        # A coupling given as function of the squared scale is evaluated
+        # there: the round trip through the square root can move a scale
+        # across a flavor threshold
+        if hasattr(alpha_s, "at_mu2"):
+            a_s = alpha_s.at_mu2(self.Q2 * xiR**2) / (4 * np.pi)
+        else:
+            a_s = alpha_s(np.sqrt(self.Q2) * xiR) / (4 * np.pi)
         alph_qed = alpha_qed(np.sqrt(self.Q2) * xiR)
         for o, (v, e) in self.orders.items():
             lnF = 1.0 if o[3] == 0 else (np.log((1 / xiF) ** 2)) ** o[3]
