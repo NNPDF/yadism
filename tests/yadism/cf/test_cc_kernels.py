@@ -197,6 +197,16 @@ def test_cc_weights_pv_sign():
             assert (hq > 0) == (expected[(ihq, w_plus)] < 0)
             assert np.sign(born[hq]) == np.sign(hq)
             assert np.sign(pv["g"][21]) == -np.sign(born[hq])
+    # the size does not depend on the number of spectator flavors
+    for pid in (-11, 11):
+        cc = MockCouplingConstants(pid)
+        for is_pv in (True, False):
+            for mask, nfs in (("b", (3, 4)), ("t", (3, 4, 5))):
+                ws = [ker.cc_weights(cc, 10.0, mask, nf, is_pv)["g"][21] for nf in nfs]
+                # the mock couples every flavor with the same weight
+                per_flavor = {"b": 4, "t": 8}[mask]
+                diffs = [abs(w) - per_flavor * (min(nf + 1, 6) + (nf + 1 < br.quark_names.index(mask) + 1)) / 2 for w, nf in zip(ws, nfs)]
+                assert diffs == [0.0] * len(nfs)
     # undefined for mixed masks
     with pytest.raises(ValueError, match="undefined"):
         ker.cc_weights(MockCouplingConstants(11), 10.0, "cb", 3, True)

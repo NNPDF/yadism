@@ -162,6 +162,13 @@ def cc_weights(coupling_constants, Q2, cc_mask, nf, is_pv):
             weights["ns"][sign * q] = w if not is_pv else sign * w
         # but it contributes to the average
         tot_ch_sq += w
+    # Each transition has to enter from both of its ends, since the sum is
+    # divided by 2 below: the heavy quarks of the mask are needed also when
+    # they are beyond the first inactive flavor (e.g. bottom with nf = 3).
+    for fl in cc_mask:
+        q = br.quark_names.index(fl) + 1
+        if q > nf + 1:
+            tot_ch_sq += coupling_constants.get_weight(q, Q2, None, cc_mask=cc_mask)
     # gluon coupling = charge sum
     if is_pv:
         tot_ch_sq *= cc_pv_sign(cc_mask, rest)
