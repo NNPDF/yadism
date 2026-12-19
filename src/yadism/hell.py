@@ -177,6 +177,9 @@ def configure(shim, data, llp=False):
     """
     global _DSO, _ACTIVE, _LLP, _VERSION  # pylint: disable=global-statement
     dso = _load_shim(shim)
+    # HELLx opens its tables lazily: a relative path would be resolved against
+    # the working directory at that time
+    data = os.path.abspath(os.fspath(data))
     if dso.hellx_shim_load(os.fspath(data).encode(), int(bool(llp))) != 0:
         variant = " (LL' variant)" if llp else ""
         raise RuntimeError(

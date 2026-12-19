@@ -22,7 +22,9 @@
 //    exist and carry the version of the code.
 //////////////////////////////////////////////////////////////////////
 
+#include <climits>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -125,9 +127,19 @@ bool read_alphas(int nf, std::vector<double>& as) {
   return ok;
 }
 
-// Does the table exist, with the version and the layout HELLx expects?
-// If so, its smallest x is stored in *x_min (if given).
-bool table_ok(const std::string& name, double* x_min = NULL) {
+// Does the table exist, with the version and the complete content HELLx
+// expects?  HELLx does not check the extraction of the values: a truncated
+// table would silently give finite, wrong results.  The whole file is
+// parsed here, with the layout
+//   version Np1 Np2 x_min x_mid x_max
+// followed for the massless tables (xtableC) by 2 values for each of the
+// Np1+Np2 points, and for the massive ones (xtableCm) by
+//   Nmass Q
+// and, for each mass, m/Q and 8 values for each point.  All values have to
+// be finite and the ratios m/Q increasing.  If given, the smallest x and
+// the range of the masses m = m/Q * Q [GeV] are returned.
+bool table_ok(const std::string& name, bool massive, double* x_min = NULL,
+              std::pair<double, double>* masses = NULL) {
   std::ifstream f(name.c_str());
   if (!f.good()) {
     g_error = "can not read the table " + name;
@@ -140,12 +152,51 @@ bool table_ok(const std::string& name, double* x_min = NULL) {
     g_error = "the table " + name + " has version '" + vers + "' instead of '" + VERSIONx + "'";
     return false;
   }
-  if (!(f >> np1 >> np2 >> xmin >> xmid >> xmax) || np1 < 2 || np2 < 1 ||
-      !(xmin > 0. && xmin < xmid && xmid < xmax)) {
-    g_error = "the table " + name + " is corrupted";
+  const std::string corrupted = "the table " + name + " is corrupted or truncated";
+  if (!(f >> np1 >> np2 >> xmin >> xmid >> xmax) || np1 < 2 || np2 < 1 || np1 > 100000 ||
+      np2 > 100000 || !(xmin > 0. && xmin < xmid && xmid < xmax)) {
+    g_error = corrupted;
+    return false;
+  }
+  const int np = np1 + np2;
+  double v;
+  double lo = 1., hi = 0.;
+  if (!massive) {
+    for (int i = 0; i < 2 * np; i++)
+      if (!(f >> v) || !std::isfinite(v)) {
+        g_error = corrupted;
+        return false;
+      }
+  } else {
+    int nmass;
+    double Q, mQ, last = 0.;
+    if (!(f >> nmass >> Q) || nmass < 2 || nmass > 1000 || !(Q > 0.) || !std::isfinite(Q)) {
+      g_error = corrupted;
+      return false;
+    }
+    for (int m = 0; m < nmass; m++) {
+      if (!(f >> mQ) || !std::isfinite(mQ) || !(mQ > last)) {
+        g_error = corrupted;
+        return false;
+      }
+      last = mQ;
+      for (int i = 0; i < 8 * np; i++)
+        if (!(f >> v) || !std::isfinite(v)) {
+          g_error = corrupted;
+          return false;
+        }
+      if (m == 0) lo = mQ * Q;
+      hi = mQ * Q;
+    }
+  }
+  // nothing but white space may follow
+  std::string rest;
+  if (f >> rest) {
+    g_error = corrupted;
     return false;
   }
   if (x_min) *x_min = xmin;
+  if (masses) *masses = std::make_pair(lo, hi);
   return true;
 }
 
@@ -176,31 +227,23 @@ bool tables_ok(int nf, bool massive, double as) {
     }
     const std::pair<std::pair<int, bool>, int> key(std::make_pair(nf, massive), i);
     if (g_checked.count(key)) continue;
-    if (!table_ok(table_name(nf, massive, vas[i]))) return false;
+    if (!table_ok(table_name(nf, massive, vas[i]), massive)) return false;
     g_checked.insert(key);
   }
   return true;
 }
 
-// Read the heavy-quark masses of the massive tables for nf flavours from
-// the table at the alpha_s value `as`.  The layout of a table is
-//   version Np1 Np2 x_min x_mid x_max Nmass Q
-// followed, for each mass, by m/Q and 8 columns of Np1+Np2 entries.
+// Heavy-quark masses [GeV] of the massive tables for nf flavours, read from
+// the table at the alpha_s value `as` (empty range, lo > hi, if that table
+// is missing or not complete).
 std::pair<double, double> read_mass_range(int nf, double as) {
-  std::ifstream f(table_name(nf, true, as).c_str());
-  std::string vers;
-  int np1, np2, nmass;
-  double xmin, xmid, xmax, Q, mQ, tmp;
-  double lo = 1., hi = 0.;
-  if (!(f >> vers >> np1 >> np2 >> xmin >> xmid >> xmax >> nmass >> Q))
-    return std::make_pair(lo, hi);
-  for (int m = 0; m < nmass; m++) {
-    if (!(f >> mQ)) return std::make_pair(1., 0.);
-    for (int i = 0; i < 8 * (np1 + np2); i++) f >> tmp;
-    if (m == 0 || mQ * Q < lo) lo = mQ * Q;
-    if (m == 0 || mQ * Q > hi) hi = mQ * Q;
+  std::pair<double, double> masses(1., 0.);
+  const std::string keep = g_error;
+  if (!table_ok(table_name(nf, true, as), true, NULL, &masses)) {
+    masses = std::make_pair(1., 0.);
+    g_error = keep;
   }
-  return std::make_pair(lo, hi);
+  return masses;
 }
 
 // Return the cached HELLxnf object for nf flavours (NULL if it cannot
@@ -227,7 +270,7 @@ HELLx::HELLxnf* get(int nf) {
   g_alphas[nf] = as;
   g_range[nf] = std::make_pair(as.front(), as.back());
   double xmin = 0.;
-  if (table_ok(table_name(nf, false, as.front()), &xmin)) g_xmin[nf] = xmin;
+  if (table_ok(table_name(nf, false, as.front()), false, &xmin)) g_xmin[nf] = xmin;
   g_mass_range[nf] = read_mass_range(nf, as.front());
   g_cache[nf] = p;
   return p;
@@ -252,6 +295,15 @@ int hellx_shim_load(const char* datapath, int llp) {
   const bool old_llp = g_llp;
   g_llp = (llp != 0);
   g_datapath = datapath ? datapath : "";
+  // HELLx opens the tables lazily: a relative path would be resolved
+  // against the working directory of that moment
+  if (!g_datapath.empty()) {
+    char* resolved = realpath(g_datapath.c_str(), NULL);
+    if (resolved) {
+      g_datapath = resolved;
+      free(resolved);
+    }
+  }
   bool ok = false;
   if (g_datapath.empty()) {
     g_error = "no data path given";
@@ -268,7 +320,7 @@ int hellx_shim_load(const char* datapath, int llp) {
         if (slot.empty()) slot = g_error;
         continue;
       }
-      if (table_ok(table_name(nf, false, as.front())))
+      if (table_ok(table_name(nf, false, as.front()), false))
         ok = true;
       else if (table_error.empty())
         table_error = g_error;
@@ -342,7 +394,7 @@ int hellx_shim_check_mass(int nf, double as, double mQ) {
   if (g_mass_range[nf].first > g_mass_range[nf].second) {
     // say why: the table the masses are read from
     const std::string name = table_name(nf, true, g_range[nf].first);
-    if (table_ok(name)) g_error = "no heavy-quark masses in the table " + name;
+    if (table_ok(name, true)) g_error = "no heavy-quark masses in the table " + name;
     return 1;
   }
   const double m = mQ * HELLx::Qofalphas(as, nf);

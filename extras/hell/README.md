@@ -102,9 +102,15 @@ yadism raises a python exception instead:
   value at a time: before any evaluation the shim verifies that exactly those
   files exist, for the selected variant (`NLL` or `NLL-LLp`), number of
   flavours and kind of function (`xtableC` for the massless ones, also
-  `xtableCm` for the massive ones and the matching function), and that they
-  start with the version of the code and a sensible header. Successful checks
-  are cached. The body of a table is not validated.
+  `xtableCm` for the massive ones and the matching function), start with the
+  version of the code and are complete: the whole table is parsed, and it has
+  to contain the expected number of finite values (and increasing mass
+  ratios) and nothing else. HELLx itself does not check the extraction of
+  the values, so that a truncated table would give finite, wrong results.
+  Successful checks are cached;
+- the data directory is made absolute when configuring, since HELLx would
+  resolve a relative path when it opens a table, possibly after a change of
+  the working directory.
 
 One `HELLxnf` object is cached per `nf`; the state is process-global and not
 thread safe.

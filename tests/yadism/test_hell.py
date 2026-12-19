@@ -14,7 +14,8 @@ class FakeDSO:
     @staticmethod
     def hellx_shim_load(path, llp):
         FakeDSO.llp = llp
-        return 0 if path == b"good" else 1
+        # the path is made absolute
+        return 0 if path.endswith(b"good") else 1
 
     @staticmethod
     def hellx_shim_last_error():

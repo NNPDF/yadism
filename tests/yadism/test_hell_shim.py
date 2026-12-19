@@ -169,3 +169,60 @@ def test_reconfigure_and_limits(tmp_path):
     lines = [l for l in res.stdout.splitlines() if l in ("caught", MARKER)]
     assert res.returncode == 0, res.stderr
     assert lines == ["caught", MARKER], res.stdout + res.stderr
+
+
+def test_truncated_table(data):
+    """HELLx does not notice a truncated table and returns wrong numbers."""
+    copy_tables(data, "xtableC")
+    copy_tables(data, "xtableCm")
+    ref = {fid: run(data, fid=fid) for fid in (1, 3)}
+    assert all(v.startswith("value") for v in ref.values())
+    for prefix, fid, keep in (("xtableC", 1, 100), ("xtableCm", 3, 500)):
+        table = data / "NLL" / f"{prefix}_NLL_nf4_alphas0200.table"
+        content = table.read_text()
+        lines = content.splitlines(keepends=True)
+        # a table cut in the middle, and one with a missing last value
+        for broken in ("".join(lines[:keep]), content.rstrip().rsplit(None, 1)[0] + "\n"):
+            table.write_text(broken)
+            out = run(data, fid=fid)
+            assert "ValueError" in out and "truncated" in out, out
+        # non-numeric and non-finite entries
+        for bad in ("abc", "nan", "inf"):
+            head, last = content.rstrip().rsplit(None, 1)
+            table.write_text(f"{head} {bad}\n")
+            assert "truncated" in run(data, fid=fid)
+        # trailing garbage
+        table.write_text(content + "1.0\n")
+        assert "truncated" in run(data, fid=fid)
+        table.write_text(content)
+        assert run(data, fid=fid) == ref[fid]
+
+
+def test_relative_path(tmp_path):
+    """The tables are found also after a change of the working directory."""
+    (tmp_path / "other").mkdir()
+    code = textwrap.dedent(
+        f"""
+        import os, sys
+        from yadism import hell
+        shim, data = sys.argv[1:]
+        hell.configure(shim, os.path.relpath(data))
+        hell.check(hell.C2G, 4, 2, 0.2)
+        os.chdir("other")
+        print("value", hell.evaluate(hell.C2G, 4, 2, 0.2, 0.01))
+        print("{MARKER}")
+        """
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("YADISM_HELL")}
+    res = subprocess.run(
+        [sys.executable, "-c", code, os.path.abspath(SHIM), os.path.abspath(DATA)],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+        check=False,
+    )
+    lines = res.stdout.splitlines()
+    assert res.returncode == 0, res.stderr
+    assert lines and lines[-1] == MARKER, res.stdout
+    assert lines[-2].startswith("value")
