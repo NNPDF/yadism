@@ -577,7 +577,13 @@ class TestRunner:
 
         res = self.run(["F2_light"], PTO=2)
         fo = self.run(["F2_light"], PTO=2, smallx_res=0)
-        assert res["smallx"] == hell.info()
+        info = dict(res["smallx"])
+        alphas = info.pop("alphas")
+        assert info == hell.info()
+        # the coupling which has been used, at each scale
+        sc = StrongCoupling.from_theory(res.theory)
+        assert [q2 for q2, _ in alphas] == [k["Q2"] for k in self.kins]
+        np.testing.assert_allclose([a for _, a in alphas], [sc.alpha_s(10.0)])
         assert res.is_smallx_resummed
         assert "smallx" not in fo
         assert not fo.is_smallx_resummed
@@ -605,8 +611,75 @@ class TestRunner:
         with pytest.raises(ValueError, match="only valid for the strong coupling"):
             loaded.apply_pdf_theory(ToyPDF(), other)
         assert res.get_raw()["smallx"] == res["smallx"]
-        # outputs computed before the variant was recorded
+        # the reference is what has been used, not the editable theory card
+        edited = Output.load_tar(tmp_path / "out.tar")
+        edited.theory["alphas"] = 0.120
+        with pytest.raises(ValueError, match="only valid for the strong coupling"):
+            edited.apply_pdf(ToyPDF())
+        res.apply_pdf_theory(ToyPDF(), dict(edited.theory, alphas=res.theory["alphas"]))
+        # the input cards are snapshots
+        theory = {**sx_theory, "PTO": 2}
+        obs = {**sx_obs, "observables": {"F2_light": [dict(k) for k in self.kins]}}
+        runner = yadism.Runner(theory, obs)
+        theory["alphas"] = 0.2
+        obs["observables"]["F2_light"][0]["Q2"] = 50.0
+        late = runner.get_result()
+        assert late.theory["alphas"] == sx_theory["alphas"]
+        assert late["F2_light"][0].Q2 == self.kins[0]["Q2"]
+        np.testing.assert_allclose(
+            late["F2_light"][0].orders[(0, 0, 0, 0)][0],
+            res["F2_light"][0].orders[(0, 0, 0, 0)][0],
+        )
+        # outputs computed before the coupling and the variant were recorded
+        del loaded["smallx"]["alphas"]
+        with pytest.raises(ValueError, match="only valid for the strong coupling"):
+            loaded.apply_pdf_theory(ToyPDF(), other)
+        loaded.apply_pdf(ToyPDF())
         del loaded["smallx"]
         assert loaded.is_smallx_resummed
         loaded.theory = None
         assert not loaded.is_smallx_resummed
+
+    def test_reconfigured_library(self, fake_hell, monkeypatch):
+        """A runner can not be evaluated with another library configuration."""
+        obs = {**sx_obs, "observables": {"F2_light": self.kins}}
+        runner = yadism.Runner({**sx_theory, "PTO": 2}, obs)
+        fixed = yadism.Runner({**sx_theory, "PTO": 2, "smallx_res": 0}, obs)
+        monkeypatch.setattr(hell, "_GENERATION", hell.generation() + 1)
+        with pytest.raises(RuntimeError, match="configuration of the HELLx library"):
+            runner.get_result()
+        # fixed order does not care
+        fixed.get_result()
+        yadism.Runner({**sx_theory, "PTO": 2}, obs).get_result()
+
+    @pytest.mark.parametrize("scheme", ["FFNS", "FFN0"])
+    def test_heavy_cc_weight_nf(self, fake_hell, scheme):
+        """The electroweak weight of a transition does not depend on the
+        number of spectator flavors: with a permutation as CKM matrix only
+        u-b, c-s and t-d are there."""
+        theory = {**sx_theory, "FNS": scheme, "CKM": "0 0 1 0 1 0 1 0 0", "PTO": 2}
+        expected = {"bottom": {"F2": 2.0, "F3": -2.0}, "top": {"F2": 2.0, "F3": 2.0}}
+        for hq, nfs in (("bottom", (3, 4)), ("top", (3, 4, 5))):
+            for kind in ("F2", "F3"):
+                name = f"{kind}_{hq}"
+                obs = {
+                    **sx_obs,
+                    "prDIS": "CC",
+                    "ProjectileDIS": "positron",
+                    "observables": {name: [dict(x=xgrid[1], Q2=100.0)]},
+                }
+                for nf in nfs:
+                    # the top mass is not covered by HELL: fixed order kernels
+                    smallx = hq != "top"
+                    run = yadism.Runner({**theory, "NfFF": nf, "smallx_res": int(smallx)}, obs)
+                    esf = run.observables[name].elements[0]
+                    weights = [
+                        k.partons[21]
+                        for k in Combiner(esf).collect_elems()
+                        if 21 in k.partons
+                        and ("smallx" in type(k.coeff).__module__) == smallx
+                    ]
+                    assert len(weights) >= 1
+                    np.testing.assert_allclose(
+                        weights, expected[hq][kind], err_msg=f"{name} nf={nf}"
+                    )

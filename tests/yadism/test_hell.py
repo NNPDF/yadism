@@ -190,7 +190,9 @@ def test_info_and_reconfigure(monkeypatch):
         monkeypatch.setattr(hell, name, value)
     monkeypatch.setattr(hell, "_load_shim", lambda _shim: FakeDSO())
     assert hell.info() == dict(resummation="NLL", variant="default", hellx_version=None)
+    generation = hell.generation()
     hell.configure("shim", "good", llp=True)
+    assert hell.generation() == generation + 1
     dso = hell._DSO
     assert hell.info() == dict(
         resummation="NLL", variant="LLp", hellx_version="HELLx_fake"
@@ -200,7 +202,10 @@ def test_info_and_reconfigure(monkeypatch):
     assert hell.is_active()
     assert hell._DSO is dso
     assert hell.info()["variant"] == "LLp"
+    # a failed configuration does not count
+    assert hell.generation() == generation + 1
     hell.configure("shim", "good")
+    assert hell.generation() == generation + 2
     assert hell.info()["variant"] == "default"
 
 

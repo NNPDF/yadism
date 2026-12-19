@@ -102,7 +102,10 @@ of active flavors of the coefficient function, and stores
     the coupling can not be changed when applying |PDF| (or in the PineAPPL
     grid). :meth:`yadism.output.Output.apply_pdf_theory` and the other
     ``apply_pdf`` methods raise an error if a different coupling is given;
-    nothing can prevent it for an exported PineAPPL grid.
+    nothing can prevent it for an exported PineAPPL grid. The reference are
+    the values of :math:`\alpha_s(Q^2)` which have been used, stored in the
+    output (``smallx``, entry ``alphas``), and not the theory card attached to
+    it, which could be edited.
 
 The resummation is activated by the theory card entry ``smallx_res``:
 
@@ -121,7 +124,10 @@ variants can be used as an estimate of the uncertainty of the resummation.
 The variant is a setting of the library and not of the theory card: it is
 recorded, together with the version of |HELL|, in the entry ``smallx`` of the
 output and in the metadata ``yadism_smallx`` of the exported PineAPPL grid, so
-that the two kinds of grids can be told apart.
+that the two kinds of grids can be told apart. Since the library is a global
+setting of the process while the calculation is lazy, a
+:class:`yadism.runner.Runner` created with one configuration refuses to
+compute after the library has been configured again.
 
 Limitations
 -----------

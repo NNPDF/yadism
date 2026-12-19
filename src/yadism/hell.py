@@ -88,6 +88,7 @@ _DSO = None
 _ACTIVE = False
 _LLP = False
 _VERSION = None
+_GENERATION = 0
 _XMIN = {}
 _warned_xmin = set()
 
@@ -175,7 +176,7 @@ def configure(shim, data, llp=False):
         if no usable set of tables is found: a previous successful
         configuration, if any, is then left untouched (and still active)
     """
-    global _DSO, _ACTIVE, _LLP, _VERSION  # pylint: disable=global-statement
+    global _DSO, _ACTIVE, _LLP, _VERSION, _GENERATION  # pylint: disable=global-statement
     dso = _load_shim(shim)
     # HELLx opens its tables lazily: a relative path would be resolved against
     # the working directory at that time
@@ -189,6 +190,7 @@ def configure(shim, data, llp=False):
     _DSO = dso
     _ACTIVE = True
     _LLP = bool(llp)
+    _GENERATION += 1
     version = dso.hellx_shim_version()
     _VERSION = version.decode(errors="replace") if version else None
     _XMIN.clear()
@@ -218,6 +220,22 @@ def info():
         "variant": "LLp" if _LLP else "default",
         "hellx_version": _VERSION,
     }
+
+
+def generation():
+    """Return a counter of the successful configurations of the library.
+
+    The library is a process-global: a calculation which has been set up
+    with one configuration (e.g. variant of the resummation) must not be
+    evaluated with another one. The counter changes at every successful
+    :func:`configure` and is left untouched by a failed one.
+
+    Returns
+    -------
+    int
+        number of successful configurations so far
+    """
+    return _GENERATION
 
 
 def x_min(nf):

@@ -85,6 +85,10 @@ class Runner:
     )
 
     def __init__(self, theory: dict, observables: dict):
+        # snapshot the inputs: the calculation is lazy, and they are stored
+        # in the output as its reference
+        theory = copy.deepcopy(theory)
+        observables = copy.deepcopy(observables)
         new_theory, new_observables = compatibility.update(theory, observables)
 
         # Store inputs
@@ -232,10 +236,25 @@ class Runner:
         self._output.update(interpolator.to_dict())
         self._output["pids"] = br.flavor_basis_pids
         self._output["projectilePID"] = coupling_constants.obs_config["projectilePID"]
+        self._hell_generation = None
         if smallx_res:
             # the variant of the resummation is a setting of the library and
             # not of the theory card: keep track of it
             self._output["smallx"] = hell.info()
+            # the resummed contributions contain the coupling: store the
+            # values which are used, as reference for whoever joins the orders
+            q2s = sorted(
+                {
+                    float(kin["Q2"])
+                    for kins in self._observables["observables"].values()
+                    for kin in kins
+                }
+            )
+            self._output["smallx"]["alphas"] = [
+                [q2, float(strong_coupling.alpha_s(q2))] for q2 in q2s
+            ]
+            # the library is a process-global, and it is called only later
+            self._hell_generation = hell.generation()
 
     def get_sf(self, obs_name):
         """Return associated SF object."""
@@ -332,7 +351,21 @@ class Runner:
             output object, it will store the coefficient functions grid
             (flavour, interpolation-index) for each requested kinematic
             point (x, Q2)
+
+        Raises
+        ------
+        RuntimeError
+            if small-x resummation is active and the |HELL| library has been
+            configured again after the creation of the runner
         """
+        generation = getattr(self, "_hell_generation", None)
+        if generation is not None and generation != hell.generation():
+            raise RuntimeError(
+                "The configuration of the HELLx library (e.g. the variant of the"
+                " resummation) changed after this runner has been created: the"
+                " result would not correspond to what the output declares."
+                " Create a new runner."
+            )
         self.console.print(self.banner)
 
         # precomputing the plan of calculation

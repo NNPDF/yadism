@@ -79,6 +79,11 @@ class Output(dict):
         A small-x resummed output already contains the strong coupling of its
         theory card, at :math:`\mu_R = Q`, inside the resummed contribution:
         joining the fixed orders with another coupling would be inconsistent.
+        The reference are the values stored by the calculation (entry
+        ``alphas`` of ``smallx``, pairs of :math:`Q^2` and
+        :math:`\alpha_s`), and not the theory card attached to the output,
+        which can be edited; the card is used only for outputs which do not
+        contain them.
 
         Parameters
         ----------
@@ -93,26 +98,41 @@ class Output(dict):
         """
         if not self.is_smallx_resummed:
             return
-        if self.theory is None:
-            raise ValueError(
-                "The output contains small-x resummed contributions, but not the"
-                " theory card they have been computed with: the strong coupling"
-                " can not be checked"
-            )
-        ref = StrongCoupling.from_theory(self.theory)
+        # the values used by the calculation, if they have been stored
+        stored = (self.get("smallx") or {}).get("alphas")
+        ref = None
         q2s = set()
         for obs in self:
             if on.ObservableName.is_valid(obs) and self[obs] is not None:
                 q2s.update(float(kin.Q2) for kin in self[obs])
         for q2 in sorted(q2s):
-            expected = ref.alpha_s(q2)
+            expected = None
+            if stored is not None:
+                for sq2, salphas in stored:
+                    if np.isclose(sq2, q2, rtol=1e-10, atol=0.0):
+                        expected = float(salphas)
+                        break
+            if expected is None:
+                # outputs computed before the values were stored: reconstruct
+                # them from the theory card
+                if self.theory is None:
+                    raise ValueError(
+                        "The output contains small-x resummed contributions, but"
+                        " neither the strong coupling they have been computed"
+                        " with nor its theory card: the coupling can not be"
+                        " checked"
+                    )
+                if ref is None:
+                    ref = StrongCoupling.from_theory(self.theory)
+                expected = ref.alpha_s(q2)
             given = alpha_s(np.sqrt(q2))
             if not np.isclose(given, expected, rtol=SMALLX_ALPHAS_RTOL, atol=0.0):
                 raise ValueError(
                     "The output contains small-x resummed contributions, which are"
-                    " only valid for the strong coupling of its theory card:"
-                    f" at Q2={q2:g} GeV^2 alpha_s={given:.6g} has been given, but"
-                    f" {expected:.6g} has been used. Recompute the output instead."
+                    " only valid for the strong coupling they have been computed"
+                    f" with: at Q2={q2:g} GeV^2 alpha_s={given:.6g} has been given,"
+                    f" but {expected:.6g} has been used. Recompute the output"
+                    " instead."
                 )
 
     def apply_pdf(self, lhapdf_like):
