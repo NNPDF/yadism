@@ -348,8 +348,32 @@ def has_mass(nf, alphas, m_Q):
     -------
     bool
         is the heavy quark available?
+
+    Raises
+    ------
+    ValueError
+        if the massive tables are missing or incomplete, so that the mass
+        can not be checked
     """
-    return _dso().hellx_shim_check_mass(int(nf), float(alphas), float(m_Q)) != 5
+    code = _dso().hellx_shim_check_mass(int(nf), float(alphas), float(m_Q))
+    if code == 5:
+        return False
+    # 0: covered; 2: covered, but alpha_s is outside the tables, which is
+    # reported when the function is requested
+    if code in (0, 2):
+        return True
+    # No massive tables, or one of them missing or incomplete: the mass can
+    # not be checked. This must not be taken as "covered": the functions
+    # which only need the massless tables would then be evaluated.
+    msg = (
+        f"no massive HELLx tables are available for nf={nf}"
+        if code == 1
+        else _CHECK_MESSAGES.get(code, f"error {code}").format(
+            fid="", nf=nf, fo="", alphas=alphas, m_Q=m_Q
+        )
+    )
+    detail = _last_error(_DSO)
+    raise ValueError(f"hell: {msg}" + (f" ({detail})" if detail else ""))
 
 
 def check(fid, nf, fo, alphas, m_Q=None):

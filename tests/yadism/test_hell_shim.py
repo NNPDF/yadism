@@ -226,3 +226,34 @@ def test_relative_path(tmp_path):
     assert res.returncode == 0, res.stderr
     assert lines and lines[-1] == MARKER, res.stdout
     assert lines[-2].startswith("value")
+
+
+def test_missing_massive_is_not_covered(data):
+    """Without massive tables the mass of a heavy quark can not be checked:
+    it must not be taken as covered, since the asymptotic FL only needs the
+    massless tables and would then get a top contribution."""
+    copy_tables(data, "xtableC")
+    code = textwrap.dedent(
+        f"""
+        import sys
+        from yadism import hell
+        hell.configure(sys.argv[1], sys.argv[2])
+        hell.check(hell.CLG, 4, 2, 0.2)
+        try:
+            print("covered", hell.has_mass(4, 0.2, 5.0))
+        except ValueError as e:
+            print("caught", e)
+        print("{MARKER}")
+        """
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("YADISM_HELL")}
+    res = subprocess.run(
+        [sys.executable, "-c", code, SHIM, str(data)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    lines = res.stdout.splitlines()
+    assert res.returncode == 0 and lines[-1] == MARKER, res.stdout + res.stderr
+    assert lines[-2].startswith("caught") and "xtableCm_NLL_nf4" in lines[-2], lines[-2]

@@ -129,7 +129,10 @@ and bottom masses (1.2-1.8 GeV and 4.1-4.95 GeV in HELLx 3.0), and HELLx
 silently extrapolates outside. Moreover HELLx identifies the hard scale with
 its own internal `Q(alpha_s)`, so the mass it looks up is `m/Q * Q(alpha_s)`.
 The shim accepts a heavy quark if this mass lies within the tabulated range, up
-to a tolerance of 20%, and refuses it otherwise (e.g. top).
+to a tolerance of 20%, and refuses it otherwise (e.g. top). If the massive
+tables are missing or incomplete the mass can not be checked: this is an error
+and not "covered", since the asymptotic `FL`, which only needs the massless
+tables, would otherwise receive a contribution from that quark.
 
 ## Conventions
 

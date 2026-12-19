@@ -166,6 +166,13 @@ def test_mass(fake_hell):
     assert not hell.has_mass(4, 0.2, 17.3)
     # also outside the alpha_s range
     assert not hell.has_mass(4, 0.5, 17.3)
+    # a covered mass outside the alpha_s range: reported by check
+    assert hell.has_mass(4, 0.5, 0.15)
+    with pytest.raises(ValueError, match="alpha_s=0.5"):
+        hell.check(hell.MC2G, 4, 2, 0.5, 0.15)
+    # no massive tables: the mass can not be checked, which is not "covered"
+    with pytest.raises(ValueError, match="no massive HELLx tables.*nf=6.*fake.table"):
+        hell.has_mass(6, 0.2, 0.15)
     assert hell.has_alphas(4, 0.2)
     assert not hell.has_alphas(4, 0.5)
     hell.check(hell.MC2G, 4, 2, 0.2, 0.15)
