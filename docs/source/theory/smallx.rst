@@ -127,7 +127,12 @@ Limitations
   two differ, so a |N3LO| + |NLL| calculation is in a mixed scheme.
 - |HELL| tabulates a finite range in :math:`\alpha_s` for each number of
   flavors: kinematic points at too low (or too high) :math:`Q^2` raise an
-  error.
+  error. The only exception are the massless and asymptotic building blocks
+  of |FONLL| below the matching scale of their heavy quark, when the
+  combination discards them there (``DAMP`` equal to 0 or 1 in the theory
+  card): no resummed contribution is added and a warning is logged. With
+  ``DAMP = -1`` these contributions are kept by the combination, and the
+  error is raised.
 - Massive |NC| coefficient functions and matching functions can only be
   matched to |NLO| and |NNLO|; massive |CC| ones are always matched to |NLO|.
 - The massive |HELL| tables only cover charm- and bottom-like masses: no

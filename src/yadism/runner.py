@@ -133,14 +133,22 @@ class Runner:
         logger.info("Small-x resummation: %s", "NLL" if smallx_res else "off")
         # In FONLL the massless and the asymptotic pieces are only used above the
         # matching scale of the heavy quark, which is active (massless) or
-        # treated asymptotically, respectively
+        # treated asymptotically, respectively, if the combination applies a
+        # step function there (DAMP = 0 or 1; with DAMP = -1 they are used
+        # everywhere). Below that scale the resummation can then be skipped
+        # if it is not available.
         fonll_q2min = 0.0
-        if theory["FNS"].startswith("FONLL-"):
+        if (
+            smallx_res
+            and theory["FNS"].startswith("FONLL-")
+            and theory.get("DAMP") in (0, 1)
+        ):
             ihq = theory["NfFF"] + (1 if "FFN0" in theory["FNS"] else 0)
             if 4 <= ihq <= 6 and (
                 "FFN0" in theory["FNS"] or new_theory["FONLLParts"] == "massless"
             ):
                 fl = "cbt"[ihq - 4]
+                # the physical threshold: the normalized card moved it
                 fonll_q2min = (theory[f"k{fl}Thr"] * theory[f"m{fl}"]) ** 2
 
         # Initialize structure functions

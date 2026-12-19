@@ -34,7 +34,10 @@ def is_discarded(esf, nf):
     for all kinematics. Below that scale :math:`\alpha_s` in the scheme with
     more active flavors can be outside the range tabulated by |HELL|: in that
     case no resummed contribution is added, since it would be discarded
-    anyway.
+    anyway. This only holds if the combination applies a step function at
+    the matching scale (``DAMP`` equal to 0 or 1 in the theory card): if it
+    does not (``DAMP = -1``), or if the card does not tell, the scale
+    ``fonll_q2min`` is not set and the range error is kept.
 
     Parameters
     ----------

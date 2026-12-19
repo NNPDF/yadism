@@ -485,3 +485,53 @@ class TestRunner:
                 np.testing.assert_allclose(
                     diffs["positron"][name][ig], sign * diffs["electron"][name][ig]
                 )
+
+    def test_fonll_fixed_order_thresholds(self):
+        """Without resummation the physical thresholds are not needed."""
+        theory = {**sx_theory, "smallx_res": 0}
+        for k in ("kcThr", "kbThr", "ktThr"):
+            del theory[k]
+        obs = {**sx_obs, "observables": {"F2_total": [dict(x=xgrid[3], Q2=20.0)]}}
+        for update in (
+            dict(FNS="FONLL-FFN0", NfFF=3, FONLLParts="full"),
+            dict(FNS="FONLL-FFNS", NfFF=4, FONLLParts="massless"),
+        ):
+            out = yadism.run_yadism({**theory, **update}, obs)
+            assert np.all(np.isfinite(out["F2_total"][0].orders[(0, 0, 0, 0)][0]))
+
+    def test_fonll_discarded(self, fake_hell, monkeypatch):
+        """Below the matching scale the resummation is skipped only if the
+        combination applies a step function there."""
+
+        def out_of_range(*_args, **_kwargs):
+            raise ValueError("hell: alpha_s out of range")
+
+        monkeypatch.setattr(hell, "has_alphas", lambda _nf, _alphas: False)
+        monkeypatch.setattr(hell, "check", out_of_range)
+        # below mb^2
+        kins = [dict(x=xgrid[1], Q2=10.0)]
+        assert kins[0]["Q2"] < (sx_theory["kbThr"] * sx_theory["mb"]) ** 2
+        obs = {**sx_obs, "observables": {"F2_light": kins}}
+        for update in (
+            dict(FNS="FONLL-FFNS", NfFF=5, FONLLParts="massless"),
+            dict(FNS="FONLL-FFN0", NfFF=4, FONLLParts="full"),
+        ):
+            theory = {**sx_theory, **update, "PTO": 2}
+            fo = yadism.run_yadism({**theory, "smallx_res": 0}, obs)
+            for damp in (0, 1):
+                res = yadism.run_yadism({**theory, "DAMP": damp}, obs)
+                np.testing.assert_allclose(
+                    res["F2_light"][0].orders[(0, 0, 0, 0)][0],
+                    fo["F2_light"][0].orders[(0, 0, 0, 0)][0],
+                )
+            # no step function: the contribution enters the combination
+            with pytest.raises(ValueError, match="out of range"):
+                yadism.run_yadism({**theory, "DAMP": -1}, obs)
+            # unknown combination
+            no_damp = {k: v for k, v in theory.items() if k != "DAMP"}
+            with pytest.raises(ValueError, match="out of range"):
+                yadism.run_yadism(no_damp, obs)
+            # above the matching scale it is always an error
+            obs_above = {**sx_obs, "observables": {"F2_light": [dict(x=xgrid[1], Q2=50.0)]}}
+            with pytest.raises(ValueError, match="out of range"):
+                yadism.run_yadism({**theory, "DAMP": 0}, obs_above)
