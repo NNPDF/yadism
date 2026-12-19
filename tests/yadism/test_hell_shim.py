@@ -1,0 +1,135 @@
+"""Tests of the compiled HELLx shim.
+
+They need a HELLx installation, which is not shipped with yadism: they are
+skipped unless ``YADISM_HELL_SHIM`` and ``YADISM_HELL_DATA`` point to the
+shim library and to the HELLx tables.
+
+HELLx terminates the process when a table is missing, also with a vanishing
+exit status: every scenario is run in a subprocess, which has to catch a
+python exception and to print a marker afterwards. Checking the exit status
+alone would miss the failure.
+"""
+
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import textwrap
+
+import pytest
+
+SHIM = os.environ.get("YADISM_HELL_SHIM")
+DATA = os.environ.get("YADISM_HELL_DATA")
+
+pytestmark = pytest.mark.skipif(
+    not (SHIM and DATA and pathlib.Path(SHIM).exists() and pathlib.Path(DATA).exists()),
+    reason="needs YADISM_HELL_SHIM and YADISM_HELL_DATA",
+)
+
+MARKER = "alive after the call"
+
+SCRIPT = textwrap.dedent(
+    f"""
+    import sys
+    from yadism import hell
+    shim, data, llp, fid, alphas = sys.argv[1:]
+    try:
+        hell.configure(shim, data, llp=bool(int(llp)))
+        m_Q = None if int(fid) in (hell.C2G, hell.CLG) else 0.5
+        hell.check(int(fid), 4, 2, float(alphas), m_Q)
+        print("value", hell.evaluate(int(fid), 4, 2, float(alphas), 0.01, m_Q or 0.0))
+    except Exception as e:
+        print("caught", type(e).__name__, e)
+    print("{MARKER}")
+    """
+)
+
+
+def run(data, llp=False, fid=0, alphas=0.2):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("YADISM_HELL")}
+    res = subprocess.run(
+        [sys.executable, "-c", SCRIPT, SHIM, str(data), str(int(llp)), str(fid), str(alphas)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    lines = res.stdout.splitlines()
+    # the process survived and python kept the control
+    assert res.returncode == 0, res.stderr
+    assert lines and lines[-1] == MARKER, res.stdout
+    return lines[-2]
+
+
+def copy_tables(dst, prefix, variant="NLL"):
+    (dst / variant).mkdir(exist_ok=True)
+    for f in (pathlib.Path(DATA) / variant).glob(f"{prefix}_NLL_nf4_*"):
+        shutil.copy(f, dst / variant)
+
+
+@pytest.fixture
+def data(tmp_path):
+    shutil.copy(pathlib.Path(DATA) / "NLL_nf4.info", tmp_path)
+    return tmp_path
+
+
+def test_full_installation():
+    for llp in (False, True):
+        for fid in (0, 3):
+            out = run(DATA, llp=llp, fid=fid)
+            assert out.startswith("value"), out
+    assert run(DATA).split()[1] != run(DATA, llp=True).split()[1]
+
+
+def test_no_data(tmp_path):
+    assert "RuntimeError" in run(tmp_path)
+    assert "RuntimeError" in run(tmp_path / "missing")
+
+
+def test_info_only(data):
+    out = run(data)
+    assert "RuntimeError" in out and "xtableC_NLL_nf4" in out
+
+
+def test_bad_info(data):
+    for content in ("", "0.1 0.2 0.3\n", "0.1 0.2 0.2 0.3 0.4\n", "0.1 0.2 abc 0.4 0.5\n"):
+        (data / "NLL_nf4.info").write_text(content)
+        out = run(data)
+        assert "RuntimeError" in out and "NLL_nf4.info" in out, content
+
+
+def test_missing_variant(data):
+    copy_tables(data, "xtableC")
+    assert run(data).startswith("value")
+    out = run(data, llp=True)
+    assert "RuntimeError" in out and "NLL-LLp" in out
+
+
+def test_missing_massive(data):
+    """The massless tables alone are not enough for the massive functions."""
+    copy_tables(data, "xtableC")
+    assert run(data, fid=0).startswith("value")
+    out = run(data, fid=3)
+    assert "caught" in out and "xtableCm_NLL_nf4" in out
+
+
+def test_missing_node(data):
+    """The tables are read lazily: only the nodes around alpha_s matter."""
+    copy_tables(data, "xtableC")
+    (data / "NLL" / "xtableC_NLL_nf4_alphas0190.table").unlink()
+    out = run(data, alphas=0.2)
+    assert "ValueError" in out and "alphas0190" in out
+    # far from the missing node
+    assert run(data, alphas=0.3).startswith("value")
+
+
+def test_wrong_version(data):
+    copy_tables(data, "xtableC")
+    table = data / "NLL" / "xtableC_NLL_nf4_alphas0190.table"
+    table.write_text(table.read_text().replace("HELLx_3_0", "HELLx_2_0", 1))
+    out = run(data, alphas=0.2)
+    assert "ValueError" in out and "version" in out
+    table.write_text("HELLx_3_0\n")
+    out = run(data, alphas=0.2)
+    assert "ValueError" in out and "corrupted" in out

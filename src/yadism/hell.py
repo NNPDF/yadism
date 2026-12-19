@@ -81,6 +81,7 @@ _CHECK_MESSAGES = {
     3: "HELLx can not match function {fid} to the fixed order {fo} (1=NLO, 2=NNLO, 3=N3LO)",
     4: "unknown HELLx function {fid}",
     5: "the heavy quark mass (m/Q={m_Q}) is not covered by the HELLx tables for nf={nf}",
+    6: "a HELLx table needed for nf={nf} at alpha_s={alphas} is missing or incompatible",
 }
 
 _DSO = None
@@ -133,7 +134,15 @@ def _load_shim(shim):
         ctypes.c_double,
     ]
     dso.hellx_shim_eval.restype = ctypes.c_double
+    dso.hellx_shim_last_error.argtypes = []
+    dso.hellx_shim_last_error.restype = ctypes.c_char_p
     return dso
+
+
+def _last_error(dso):
+    """Return the description of the last failure reported by the shim."""
+    msg = dso.hellx_shim_last_error()
+    return msg.decode(errors="replace") if msg else ""
 
 
 def configure(shim, data, llp=False):
@@ -155,7 +164,11 @@ def configure(shim, data, llp=False):
     global _DSO, _ACTIVE  # pylint: disable=global-statement
     dso = _load_shim(shim)
     if dso.hellx_shim_load(os.fspath(data).encode(), int(bool(llp))) != 0:
-        raise RuntimeError(f"hell: no HELLx NLL tables found in '{data}'")
+        variant = " (LL' variant)" if llp else ""
+        raise RuntimeError(
+            f"hell: no usable HELLx NLL tables{variant} found in '{data}':"
+            f" {_last_error(dso)}"
+        )
     _DSO = dso
     _ACTIVE = True
     logger.info(
@@ -258,8 +271,10 @@ def has_mass(nf, alphas, m_Q):
 def check(fid, nf, fo, alphas, m_Q=None):
     r"""Check that HELLx can provide the requested function.
 
-    HELLx terminates the process on invalid input, so everything is checked
-    here beforehand.
+    HELLx terminates the process on invalid input or missing tables (in the
+    latter case even with a vanishing exit status), so everything is checked
+    here beforehand, including the presence and the version of the table
+    files it is going to read.
 
     Parameters
     ----------
@@ -285,12 +300,14 @@ def check(fid, nf, fo, alphas, m_Q=None):
     if code == 0 and m_Q is not None:
         code = _DSO.hellx_shim_check_mass(int(nf), float(alphas), float(m_Q))
     if code != 0:
-        raise ValueError(
-            "hell: "
-            + _CHECK_MESSAGES[code].format(
-                fid=fid, nf=nf, fo=fo, alphas=alphas, m_Q=m_Q
-            )
+        msg = _CHECK_MESSAGES[code].format(
+            fid=fid, nf=nf, fo=fo, alphas=alphas, m_Q=m_Q
         )
+        if code in (1, 6):
+            detail = _last_error(_DSO)
+            if detail:
+                msg += f" ({detail})"
+        raise ValueError("hell: " + msg)
 
 
 def evaluate(fid, nf, fo, alphas, x, m_Q=0.0):

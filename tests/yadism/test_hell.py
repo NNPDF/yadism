@@ -8,10 +8,17 @@ from yadism import hell
 class FakeDSO:
     """Mimic the shim: alpha_s in [0.1, 0.3], nf in [3, 6], massive up to NNLO."""
 
+    missing = None
+    """alpha_s above which a table is pretended to be missing."""
+
     @staticmethod
     def hellx_shim_load(path, llp):
         FakeDSO.llp = llp
         return 0 if path == b"good" else 1
+
+    @staticmethod
+    def hellx_shim_last_error():
+        return b"can not read the table fake.table"
 
     @staticmethod
     def hellx_shim_alphas_range(nf, lo, hi):
@@ -31,6 +38,8 @@ class FakeDSO:
             return 2
         if fo < 1 or fo > (3 if fid < 2 else 2):
             return 3
+        if FakeDSO.missing is not None and alphas > FakeDSO.missing:
+            return 6
         return 0
 
     @staticmethod
@@ -82,6 +91,8 @@ def test_configure(monkeypatch):
     monkeypatch.setattr(hell, "_load_shim", lambda _shim: FakeDSO())
     with pytest.raises(RuntimeError, match="tables"):
         hell.configure("shim", "bad")
+    with pytest.raises(RuntimeError, match="LL' variant.*fake.table"):
+        hell.configure("shim", "bad", llp=True)
     assert not hell.is_active()
     hell.configure("shim", "good")
     assert hell.is_active()
@@ -106,6 +117,16 @@ def test_check(fake_hell):
         hell.check(hell.MC2G, 4, 3, 0.2)
     with pytest.raises(ValueError, match="unknown"):
         hell.check(42, 4, 1, 0.2)
+
+
+def test_missing_table(fake_hell, monkeypatch):
+    """A missing table is an exception, with the name of the file."""
+    monkeypatch.setattr(FakeDSO, "missing", 0.25)
+    hell.check(hell.C2G, 4, 2, 0.2)
+    with pytest.raises(ValueError, match="missing or incompatible.*fake.table"):
+        hell.check(hell.C2G, 4, 2, 0.28)
+    with pytest.raises(ValueError, match="missing or incompatible.*fake.table"):
+        hell.evaluate(hell.C2G, 4, 2, 0.28, 0.5)
 
 
 def test_alphas_range(fake_hell):

@@ -13,20 +13,26 @@
 //    lazily by HELLx itself and kept in memory);
 //  * HELLx terminates the process (exit/abort) on invalid input: an
 //    unsupported matching order, alpha_s outside the tabulated range,
-//    nf outside [3,6], missing tables.  Everything that can be checked
-//    beforehand is checked here and reported through return codes /
-//    NaN, so that the python side can raise a proper exception.
+//    nf outside [3,6], missing or incompatible tables (in the latter
+//    cases even with exit status 0).  Everything is checked here
+//    beforehand and reported through return codes / NaN, so that the
+//    python side can raise a proper exception.  In particular HELLx
+//    reads the tables lazily, four alpha_s nodes at a time: before any
+//    evaluation the shim verifies that the files HELLx is going to open
+//    exist and carry the version of the code.
 //////////////////////////////////////////////////////////////////////
 
 #include <cmath>
 #include <fstream>
 #include <limits>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "hell-x.hh"
+#include "version.hh"
 
 namespace {
 
@@ -35,6 +41,12 @@ std::string g_datapath;
 bool g_llp = false;
 std::map<int, HELLx::HELLxnf*> g_cache;
 std::map<int, std::pair<double, double> > g_range;
+// alpha_s nodes of the tables, read from the info file
+std::map<int, std::vector<double> > g_alphas;
+// tables which have been verified: (nf, massive?, index of the alpha_s node)
+std::set<std::pair<std::pair<int, bool>, int> > g_checked;
+// description of the last failure
+std::string g_error;
 // heavy-quark masses [GeV] covered by the massive tables (empty range if
 // there are no massive tables for that nf)
 std::map<int, std::pair<double, double> > g_mass_range;
@@ -72,15 +84,106 @@ std::string sas(double as) {
   return os.str();
 }
 
+std::string variant_dir() { return g_llp ? "/NLL-LLp" : "/NLL"; }
+
+std::string info_name(int nf) {
+  std::ostringstream name;
+  name << g_datapath << "/NLL_nf" << nf << ".info";
+  return name.str();
+}
+
+// name of the table HELLx reads for nf flavours at the alpha_s value `as`
+std::string table_name(int nf, bool massive, double as) {
+  std::ostringstream name;
+  name << g_datapath << variant_dir() << (massive ? "/xtableCm" : "/xtableC") << "_NLL_nf"
+       << nf << "_alphas" << sas(as) << ".table";
+  return name.str();
+}
+
+// Read the alpha_s nodes from the info file.  HELLx needs four nodes for
+// its cubic interpolation and assumes them to be sorted: anything else
+// is rejected (HELLx itself would read out of bounds).
+bool read_alphas(int nf, std::vector<double>& as) {
+  as.clear();
+  const std::string name = info_name(nf);
+  std::ifstream f(name.c_str());
+  if (!f.good()) {
+    g_error = "can not read " + name;
+    return false;
+  }
+  double a;
+  while (f >> a) as.push_back(a);
+  bool ok = f.eof() && as.size() >= 4;
+  for (size_t i = 0; ok && i < as.size(); i++)
+    ok = as[i] > 0. && as[i] < 10. && (i == 0 || as[i] > as[i - 1]);
+  if (!ok) {
+    g_error = "invalid alpha_s grid in " + name;
+    as.clear();
+  }
+  return ok;
+}
+
+// Does the table exist, with the version and the layout HELLx expects?
+bool table_ok(const std::string& name) {
+  std::ifstream f(name.c_str());
+  if (!f.good()) {
+    g_error = "can not read the table " + name;
+    return false;
+  }
+  std::string vers;
+  int np1, np2;
+  double xmin, xmid, xmax;
+  if (!(f >> vers) || vers != VERSIONx) {
+    g_error = "the table " + name + " has version '" + vers + "' instead of '" + VERSIONx + "'";
+    return false;
+  }
+  if (!(f >> np1 >> np2 >> xmin >> xmid >> xmax) || np1 < 2 || np2 < 1 ||
+      !(xmin > 0. && xmin < xmid && xmid < xmax)) {
+    g_error = "the table " + name + " is corrupted";
+    return false;
+  }
+  return true;
+}
+
+// Index of the alpha_s interval, exactly as in HELLxnf::alphas_interpolation:
+// HELLx then reads the tables of the nodes k-1, ..., k+2.
+int alphas_index(const std::vector<double>& vas, double as) {
+  int k = 0;
+  for (size_t i = 1; i < vas.size(); i++) {
+    if (as < vas[i]) break;
+    k++;
+  }
+  const int n = vas.size();
+  if (k == 0) k++;
+  if (k == n - 1) k -= 2;
+  if (k == n - 2) k -= 1;
+  return k;
+}
+
+// Verify the four tables HELLx reads to evaluate at `as` (which has to be
+// inside the range).  Successful checks are cached.
+bool tables_ok(int nf, bool massive, double as) {
+  const std::vector<double>& vas = g_alphas[nf];
+  const int k = alphas_index(vas, as);
+  for (int i = k - 1; i < k + 3; i++) {
+    if (i < 0 || i >= int(vas.size())) {
+      g_error = "invalid alpha_s grid in " + info_name(nf);
+      return false;
+    }
+    const std::pair<std::pair<int, bool>, int> key(std::make_pair(nf, massive), i);
+    if (g_checked.count(key)) continue;
+    if (!table_ok(table_name(nf, massive, vas[i]))) return false;
+    g_checked.insert(key);
+  }
+  return true;
+}
+
 // Read the heavy-quark masses of the massive tables for nf flavours from
 // the table at the alpha_s value `as`.  The layout of a table is
 //   version Np1 Np2 x_min x_mid x_max Nmass Q
 // followed, for each mass, by m/Q and 8 columns of Np1+Np2 entries.
 std::pair<double, double> read_mass_range(int nf, double as) {
-  std::ostringstream name;
-  name << g_datapath << (g_llp ? "/NLL-LLp" : "/NLL") << "/xtableCm_NLL_nf" << nf
-       << "_alphas" << sas(as) << ".table";
-  std::ifstream f(name.str().c_str());
+  std::ifstream f(table_name(nf, true, as).c_str());
   std::string vers;
   int np1, np2, nmass;
   double xmin, xmid, xmax, Q, mQ, tmp;
@@ -102,17 +205,22 @@ HELLx::HELLxnf* get(int nf) {
   if (nf < 3 || nf > 6 || g_datapath.empty()) return NULL;
   std::map<int, HELLx::HELLxnf*>::iterator it = g_cache.find(nf);
   if (it != g_cache.end()) return it->second;
-  // HELLx exits if the info file is missing: check it first
-  std::ostringstream info;
-  info << g_datapath << "/NLL_nf" << nf << ".info";
-  std::ifstream f(info.str().c_str());
-  if (!f.good()) return NULL;
-  f.close();
+  // HELLx exits if the info file is missing, and trusts its content:
+  // check it first
+  std::vector<double> as;
+  if (!read_alphas(nf, as)) return NULL;
   HELLx::HELLxnf* p = new HELLx::HELLxnf(nf, HELLx::NLL, g_datapath);
   p->SetQuietMode(true);
   p->SetLLpMode(g_llp);
-  std::vector<double> as;
-  p->GetAvailableAlphas(as);
+  // HELLx has to see the very same grid
+  std::vector<double> has;
+  p->GetAvailableAlphas(has);
+  if (has != as) {
+    g_error = "invalid alpha_s grid in " + info_name(nf);
+    delete p;
+    return NULL;
+  }
+  g_alphas[nf] = as;
   g_range[nf] = std::make_pair(as.front(), as.back());
   g_mass_range[nf] = read_mass_range(nf, as.front());
   g_cache[nf] = p;
@@ -127,25 +235,49 @@ extern "C" {
 // the resummation: llp = 0 is the HELLx default, llp = 1 uses the LL'
 // anomalous dimension (the approach of arXiv:1708.07510), which is the
 // variation used to estimate the uncertainty of the resummation.
-// Any table loaded so far is dropped.  Returns 0 on success, 1 if no NLL
-// info file can be found there.
+// Any table loaded so far is dropped.  Returns 0 on success, 1 if no
+// usable set of NLL tables for the selected variant can be found there
+// (see hellx_shim_last_error): for at least one nf the info file has to be
+// valid and the tables of its first alpha_s nodes have to be readable.
 int hellx_shim_load(const char* datapath, int llp) {
   for (std::map<int, HELLx::HELLxnf*>::iterator it = g_cache.begin(); it != g_cache.end(); ++it)
     delete it->second;
   g_cache.clear();
   g_range.clear();
   g_mass_range.clear();
+  g_alphas.clear();
+  g_checked.clear();
+  g_error.clear();
   g_llp = (llp != 0);
   g_datapath = datapath ? datapath : "";
-  if (g_datapath.empty()) return 1;
-  for (int nf = 3; nf <= 6; nf++) {
-    std::ostringstream info;
-    info << g_datapath << "/NLL_nf" << nf << ".info";
-    std::ifstream f(info.str().c_str());
-    if (f.good()) return 0;
+  if (g_datapath.empty()) {
+    g_error = "no data path given";
+    return 1;
   }
+  // report the most specific failure: a problem with the tables of a
+  // flavour number whose info file is fine, else an info file which is
+  // there but invalid, else the first missing info file
+  std::string missing_error, info_error, table_error;
+  for (int nf = 3; nf <= 6; nf++) {
+    std::vector<double> as;
+    if (!read_alphas(nf, as)) {
+      const bool exists = std::ifstream(info_name(nf).c_str()).good();
+      std::string& slot = exists ? info_error : missing_error;
+      if (slot.empty()) slot = g_error;
+      continue;
+    }
+    if (table_ok(table_name(nf, false, as.front()))) {
+      g_error.clear();
+      return 0;
+    }
+    if (table_error.empty()) table_error = g_error;
+  }
+  g_error = !table_error.empty() ? table_error : (!info_error.empty() ? info_error : missing_error);
   return 1;
 }
+
+// Description of the last failure of load or of a check (empty if none).
+const char* hellx_shim_last_error() { return g_error.c_str(); }
 
 // Tabulated alpha_s range for nf flavours.  Returns 0 on success.
 int hellx_shim_alphas_range(int nf, double* as_min, double* as_max) {
@@ -171,21 +303,31 @@ int hellx_shim_mass_range(int nf, double* m_min, double* m_max) {
 // in the tables is mQ * Q(alpha_s).  Return codes: 0 ok, 1 no massive
 // tables for nf, 2 alpha_s out of range, 5 mass not covered by the tables
 // (checked before the alpha_s range, so that it can be used to decide
-// whether a heavy quark is available at all).
+// whether a heavy quark is available at all), 6 a table needed at this
+// alpha_s is missing or incompatible (see hellx_shim_last_error).
 int hellx_shim_check_mass(int nf, double as, double mQ) {
   if (!get(nf)) return 1;
-  if (g_mass_range[nf].first > g_mass_range[nf].second) return 1;
+  if (g_mass_range[nf].first > g_mass_range[nf].second) {
+    // say why: the table the masses are read from
+    const std::string name = table_name(nf, true, g_range[nf].first);
+    if (table_ok(name)) g_error = "no heavy-quark masses in the table " + name;
+    return 1;
+  }
   const double m = mQ * HELLx::Qofalphas(as, nf);
   if (!(m >= g_mass_range[nf].first / kMassTolerance &&
         m <= g_mass_range[nf].second * kMassTolerance))
     return 5;
   if (!(as >= g_range[nf].first && as <= g_range[nf].second)) return 2;
+  if (!tables_ok(nf, true, as)) return 6;
   return 0;
 }
 
 // Check whether (id, nf, fo, as) can be evaluated.  Return codes:
 //  0 ok, 1 tables for nf not available, 2 alpha_s out of range,
-//  3 unsupported matching order, 4 unknown id.
+//  3 unsupported matching order, 4 unknown id, 6 a table needed at this
+//  alpha_s is missing or incompatible (see hellx_shim_last_error).
+// The massive functions fall back to the massless ones and to the matching
+// function for small m/Q, so they need both sets of tables.
 // fo is the fixed order the resummation is matched to: 1 = NLO,
 // 2 = NNLO, 3 = N3LO (massless coefficient functions only).
 int hellx_shim_check(int id, int nf, int fo, double as) {
@@ -193,6 +335,8 @@ int hellx_shim_check(int id, int nf, int fo, double as) {
   if (!get(nf)) return 1;
   if (!(as >= g_range[nf].first && as <= g_range[nf].second)) return 2;
   if (fo < 1 || fo > (is_massless(id) ? 3 : 2)) return 3;
+  if (!tables_ok(nf, false, as)) return 6;
+  if (!is_massless(id) && !tables_ok(nf, true, as)) return 6;
   return 0;
 }
 

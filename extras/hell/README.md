@@ -66,7 +66,8 @@ terms. **The output is then only valid for the `alpha_s` of the theory card.**
 
 | symbol | role |
 |---|---|
-| `hellx_shim_load(datapath, llp)` | stores the table directory and selects the default (`llp = 0`) or the LL' (`llp = 1`) variant; drops any table loaded before |
+| `hellx_shim_load(datapath, llp)` | stores the table directory and selects the default (`llp = 0`) or the LL' (`llp = 1`) variant; drops any table loaded before; fails if no usable set of tables of that variant is found |
+| `hellx_shim_last_error()` | description of the last failure of `load` or of a check (e.g. the name of the missing table) |
 | `hellx_shim_alphas_range(nf, &min, &max)` | `alpha_s` range tabulated for `nf` flavours |
 | `hellx_shim_mass_range(nf, &min, &max)` | heavy-quark masses (GeV) covered by the massive tables for `nf` flavours |
 | `hellx_shim_check_mass(nf, alphas, m/Q)` | `0` if the heavy-quark mass is covered by the massive tables |
@@ -79,10 +80,27 @@ massive CC `MC2CCg`, `MCLCCg`, `MC3CCg`. Only the gluon channel is exposed, the
 quark (pure-singlet) one being `CF/CA` times the gluon.
 
 HELLx terminates the process on invalid input (unsupported order, `alpha_s`
-outside the tables, `nf` outside [3,6], missing info files). The shim checks
-all of this beforehand, so that yadism raises a python exception instead.
+outside the tables, `nf` outside [3,6], missing info files or tables, tables
+of another version), in some cases **with exit status 0**, so that a batch
+job would look successful. The shim checks all of this beforehand, so that
+yadism raises a python exception instead:
+
+- the `alpha_s` grid in the info file has to consist of at least four
+  increasing values (HELLx trusts it blindly);
+- HELLx reads its tables lazily, the four `alpha_s` nodes around the requested
+  value at a time: before any evaluation the shim verifies that exactly those
+  files exist, for the selected variant (`NLL` or `NLL-LLp`), number of
+  flavours and kind of function (`xtableC` for the massless ones, also
+  `xtableCm` for the massive ones and the matching function), and that they
+  start with the version of the code and a sensible header. Successful checks
+  are cached. The body of a table is not validated.
+
 One `HELLxnf` object is cached per `nf`; the state is process-global and not
 thread safe.
+
+The tests of the compiled shim (`tests/yadism/test_hell_shim.py`) run only if
+`YADISM_HELL_SHIM` and `YADISM_HELL_DATA` are set; each scenario runs in a
+subprocess which has to survive and catch a python exception.
 
 The massive tables of HELLx are computed for a discrete set of physical charm
 and bottom masses (1.2-1.8 GeV and 4.1-4.95 GeV in HELLx 3.0), and HELLx
