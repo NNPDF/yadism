@@ -86,6 +86,10 @@ _CHECK_MESSAGES = {
 
 _DSO = None
 _ACTIVE = False
+_LLP = False
+_VERSION = None
+_XMIN = {}
+_warned_xmin = set()
 
 
 def is_active():
@@ -136,6 +140,10 @@ def _load_shim(shim):
     dso.hellx_shim_eval.restype = ctypes.c_double
     dso.hellx_shim_last_error.argtypes = []
     dso.hellx_shim_last_error.restype = ctypes.c_char_p
+    dso.hellx_shim_version.argtypes = []
+    dso.hellx_shim_version.restype = ctypes.c_char_p
+    dso.hellx_shim_xmin.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_double)]
+    dso.hellx_shim_xmin.restype = ctypes.c_int
     return dso
 
 
@@ -160,8 +168,14 @@ def configure(shim, data, llp=False):
         dimension (the approach of :cite:`Bonvini:2017ogt`) instead of the
         HELLx default; the difference between the two is used to estimate the
         uncertainty of the resummation
+
+    Raises
+    ------
+    RuntimeError
+        if no usable set of tables is found: a previous successful
+        configuration, if any, is then left untouched (and still active)
     """
-    global _DSO, _ACTIVE  # pylint: disable=global-statement
+    global _DSO, _ACTIVE, _LLP, _VERSION  # pylint: disable=global-statement
     dso = _load_shim(shim)
     if dso.hellx_shim_load(os.fspath(data).encode(), int(bool(llp))) != 0:
         variant = " (LL' variant)" if llp else ""
@@ -171,11 +185,60 @@ def configure(shim, data, llp=False):
         )
     _DSO = dso
     _ACTIVE = True
+    _LLP = bool(llp)
+    version = dso.hellx_shim_version()
+    _VERSION = version.decode(errors="replace") if version else None
+    _XMIN.clear()
+    _warned_xmin.clear()
     logger.info(
         "hell: small-x NLL resummation wired up (data=%s%s)",
         data,
         ", LL' variant" if llp else "",
     )
+
+
+def info():
+    """Describe the resummation provided by the configured library.
+
+    The variant of the resummation is a setting of the library and not of the
+    theory card: this is what is stored in the output to keep track of it.
+
+    Returns
+    -------
+    dict
+        logarithmic accuracy (``resummation``), variant of the resummed
+        anomalous dimension (``variant``: ``"default"`` or ``"LLp"``) and
+        version of the HELLx code (``hellx_version``)
+    """
+    return {
+        "resummation": "NLL",
+        "variant": "LLp" if _LLP else "default",
+        "hellx_version": _VERSION,
+    }
+
+
+def x_min(nf):
+    r"""Return the smallest :math:`x` tabulated by HELLx.
+
+    Below it HELLx does not extrapolate: the tabulated part of the result is
+    frozen at its value at this point.
+
+    Parameters
+    ----------
+    nf : int
+        number of active flavors
+
+    Returns
+    -------
+    float
+        smallest tabulated :math:`x`
+    """
+    if nf not in _XMIN:
+        lo = ctypes.c_double()
+        if _dso().hellx_shim_xmin(int(nf), ctypes.byref(lo)) != 0:
+            raise ValueError(f"hell: the HELLx tables for nf={nf} are not available")
+        _XMIN[nf] = lo.value
+    return _XMIN[nf]
 
 
 def _dso():
@@ -334,8 +397,23 @@ def evaluate(fid, nf, fo, alphas, x, m_Q=0.0):
     -------
     float
         resummed result minus its expansion up to the order ``fo``
+
+    Notes
+    -----
+    Below the smallest tabulated :math:`x` (see :func:`x_min`) HELLx freezes
+    the tabulated part of the result: a warning is logged, once per number of
+    flavors.
     """
     res = _DSO.hellx_shim_eval(fid, nf, fo, alphas, x, m_Q)
+    if nf not in _warned_xmin and not math.isnan(res) and x < x_min(nf):
+        _warned_xmin.add(nf)
+        logger.warning(
+            "hell: x=%g is below the smallest x=%g tabulated by HELLx for nf=%d:"
+            " the resummed contribution is frozen there and not extrapolated",
+            x,
+            x_min(nf),
+            nf,
+        )
     if math.isnan(res):
         # give a meaningful error (and never propagate NaNs silently)
         check(fid, nf, fo, alphas, None if fid in (C2G, CLG) else m_Q)

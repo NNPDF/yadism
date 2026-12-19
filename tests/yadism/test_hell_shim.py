@@ -133,3 +133,39 @@ def test_wrong_version(data):
     table.write_text("HELLx_3_0\n")
     out = run(data, alphas=0.2)
     assert "ValueError" in out and "corrupted" in out
+
+
+def test_reconfigure_and_limits(tmp_path):
+    """A failed configuration keeps the previous one; x is frozen below x_min."""
+    code = textwrap.dedent(
+        f"""
+        import sys
+        from yadism import hell
+        shim, data, bad = sys.argv[1:]
+        hell.configure(shim, data, llp=True)
+        ref = hell.evaluate(hell.C2G, 4, 2, 0.2, 0.01)
+        try:
+            hell.configure(shim, bad)
+        except RuntimeError:
+            print("caught")
+        assert hell.is_active() and hell.info()["variant"] == "LLp"
+        assert hell.evaluate(hell.C2G, 4, 2, 0.2, 0.01) == ref
+        assert hell.info()["hellx_version"].startswith("HELLx")
+        xmin = hell.x_min(4)
+        assert 0 < xmin < 1e-6
+        frozen = [x * hell.evaluate(hell.C2G, 4, 2, 0.2, x) for x in (xmin, xmin / 10, xmin / 100)]
+        assert abs(frozen[1] / frozen[0] - 1) < 1e-6 and abs(frozen[2] / frozen[0] - 1) < 1e-6
+        print("{MARKER}")
+        """
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("YADISM_HELL")}
+    res = subprocess.run(
+        [sys.executable, "-c", code, SHIM, DATA, str(tmp_path / "missing")],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    lines = [l for l in res.stdout.splitlines() if l in ("caught", MARKER)]
+    assert res.returncode == 0, res.stderr
+    assert lines == ["caught", MARKER], res.stdout + res.stderr

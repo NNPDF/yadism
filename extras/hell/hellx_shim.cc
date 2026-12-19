@@ -47,6 +47,8 @@ std::map<int, std::vector<double> > g_alphas;
 std::set<std::pair<std::pair<int, bool>, int> > g_checked;
 // description of the last failure
 std::string g_error;
+// smallest x of the tables: below, HELLx freezes the tabulated part
+std::map<int, double> g_xmin;
 // heavy-quark masses [GeV] covered by the massive tables (empty range if
 // there are no massive tables for that nf)
 std::map<int, std::pair<double, double> > g_mass_range;
@@ -124,7 +126,8 @@ bool read_alphas(int nf, std::vector<double>& as) {
 }
 
 // Does the table exist, with the version and the layout HELLx expects?
-bool table_ok(const std::string& name) {
+// If so, its smallest x is stored in *x_min (if given).
+bool table_ok(const std::string& name, double* x_min = NULL) {
   std::ifstream f(name.c_str());
   if (!f.good()) {
     g_error = "can not read the table " + name;
@@ -142,6 +145,7 @@ bool table_ok(const std::string& name) {
     g_error = "the table " + name + " is corrupted";
     return false;
   }
+  if (x_min) *x_min = xmin;
   return true;
 }
 
@@ -222,6 +226,8 @@ HELLx::HELLxnf* get(int nf) {
   }
   g_alphas[nf] = as;
   g_range[nf] = std::make_pair(as.front(), as.back());
+  double xmin = 0.;
+  if (table_ok(table_name(nf, false, as.front()), &xmin)) g_xmin[nf] = xmin;
   g_mass_range[nf] = read_mass_range(nf, as.front());
   g_cache[nf] = p;
   return p;
@@ -235,11 +241,48 @@ extern "C" {
 // the resummation: llp = 0 is the HELLx default, llp = 1 uses the LL'
 // anomalous dimension (the approach of arXiv:1708.07510), which is the
 // variation used to estimate the uncertainty of the resummation.
-// Any table loaded so far is dropped.  Returns 0 on success, 1 if no
+// On success any table loaded so far is dropped; on failure the previous
+// configuration (if any) is left untouched.  Returns 0 on success, 1 if no
 // usable set of NLL tables for the selected variant can be found there
 // (see hellx_shim_last_error): for at least one nf the info file has to be
 // valid and the tables of its first alpha_s nodes have to be readable.
 int hellx_shim_load(const char* datapath, int llp) {
+  // validate the candidate before touching the current state
+  const std::string old_datapath = g_datapath;
+  const bool old_llp = g_llp;
+  g_llp = (llp != 0);
+  g_datapath = datapath ? datapath : "";
+  bool ok = false;
+  if (g_datapath.empty()) {
+    g_error = "no data path given";
+  } else {
+    // report the most specific failure: a problem with the tables of a
+    // flavour number whose info file is fine, else an info file which is
+    // there but invalid, else the first missing info file
+    std::string missing_error, info_error, table_error;
+    for (int nf = 3; nf <= 6 && !ok; nf++) {
+      std::vector<double> as;
+      if (!read_alphas(nf, as)) {
+        const bool exists = std::ifstream(info_name(nf).c_str()).good();
+        std::string& slot = exists ? info_error : missing_error;
+        if (slot.empty()) slot = g_error;
+        continue;
+      }
+      if (table_ok(table_name(nf, false, as.front())))
+        ok = true;
+      else if (table_error.empty())
+        table_error = g_error;
+    }
+    if (!ok)
+      g_error = !table_error.empty() ? table_error
+                                     : (!info_error.empty() ? info_error : missing_error);
+  }
+  if (!ok) {
+    // keep the previous configuration, with its tables
+    g_datapath = old_datapath;
+    g_llp = old_llp;
+    return 1;
+  }
   for (std::map<int, HELLx::HELLxnf*>::iterator it = g_cache.begin(); it != g_cache.end(); ++it)
     delete it->second;
   g_cache.clear();
@@ -247,37 +290,26 @@ int hellx_shim_load(const char* datapath, int llp) {
   g_mass_range.clear();
   g_alphas.clear();
   g_checked.clear();
+  g_xmin.clear();
   g_error.clear();
-  g_llp = (llp != 0);
-  g_datapath = datapath ? datapath : "";
-  if (g_datapath.empty()) {
-    g_error = "no data path given";
-    return 1;
-  }
-  // report the most specific failure: a problem with the tables of a
-  // flavour number whose info file is fine, else an info file which is
-  // there but invalid, else the first missing info file
-  std::string missing_error, info_error, table_error;
-  for (int nf = 3; nf <= 6; nf++) {
-    std::vector<double> as;
-    if (!read_alphas(nf, as)) {
-      const bool exists = std::ifstream(info_name(nf).c_str()).good();
-      std::string& slot = exists ? info_error : missing_error;
-      if (slot.empty()) slot = g_error;
-      continue;
-    }
-    if (table_ok(table_name(nf, false, as.front()))) {
-      g_error.clear();
-      return 0;
-    }
-    if (table_error.empty()) table_error = g_error;
-  }
-  g_error = !table_error.empty() ? table_error : (!info_error.empty() ? info_error : missing_error);
-  return 1;
+  return 0;
 }
 
 // Description of the last failure of load or of a check (empty if none).
 const char* hellx_shim_last_error() { return g_error.c_str(); }
+
+// Version of the HELLx code the shim has been compiled against.
+const char* hellx_shim_version() { return VERSIONx; }
+
+// Smallest x of the tables for nf flavours: below it HELLx does not
+// extrapolate, but freezes the tabulated part of the result at this value
+// (without any message, since the shim runs HELLx in quiet mode).
+// Returns 0 on success.
+int hellx_shim_xmin(int nf, double* x_min) {
+  if (!get(nf) || !g_xmin.count(nf)) return 1;
+  *x_min = g_xmin[nf];
+  return 0;
+}
 
 // Tabulated alpha_s range for nf flavours.  Returns 0 on success.
 int hellx_shim_alphas_range(int nf, double* as_min, double* as_max) {

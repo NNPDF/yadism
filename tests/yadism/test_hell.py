@@ -21,6 +21,17 @@ class FakeDSO:
         return b"can not read the table fake.table"
 
     @staticmethod
+    def hellx_shim_version():
+        return b"HELLx_fake"
+
+    @staticmethod
+    def hellx_shim_xmin(nf, lo):
+        if not 3 <= nf <= 6:
+            return 1
+        lo._obj.value = 1e-3
+        return 0
+
+    @staticmethod
     def hellx_shim_alphas_range(nf, lo, hi):
         if not 3 <= nf <= 6:
             return 1
@@ -170,3 +181,42 @@ def test_mass(fake_hell):
         hell.evaluate(hell.MCLG, 4, 2, 0.2, 0.5, 17.3)
     # massless functions do not care about the mass
     assert hell.evaluate(hell.CLG, 4, 2, 0.2, 0.5, 17.3) == pytest.approx(1.6)
+
+
+def test_info_and_reconfigure(monkeypatch):
+    """A failed configuration leaves the previous one untouched."""
+    for name, value in (("_DSO", None), ("_ACTIVE", False), ("_LLP", False), ("_VERSION", None)):
+        monkeypatch.setattr(hell, name, value)
+    monkeypatch.setattr(hell, "_load_shim", lambda _shim: FakeDSO())
+    assert hell.info() == dict(resummation="NLL", variant="default", hellx_version=None)
+    hell.configure("shim", "good", llp=True)
+    dso = hell._DSO
+    assert hell.info() == dict(
+        resummation="NLL", variant="LLp", hellx_version="HELLx_fake"
+    )
+    with pytest.raises(RuntimeError, match="tables"):
+        hell.configure("shim", "bad")
+    assert hell.is_active()
+    assert hell._DSO is dso
+    assert hell.info()["variant"] == "LLp"
+    hell.configure("shim", "good")
+    assert hell.info()["variant"] == "default"
+
+
+def test_x_min(fake_hell, monkeypatch, caplog):
+    monkeypatch.setattr(hell, "_XMIN", {})
+    monkeypatch.setattr(hell, "_warned_xmin", set())
+    assert hell.x_min(4) == 1e-3
+    with pytest.raises(ValueError, match="nf=7"):
+        hell.x_min(7)
+    with caplog.at_level("WARNING", logger="yadism.hell"):
+        hell.evaluate(hell.CLG, 4, 2, 0.2, 0.5)
+        assert "smallest x" not in caplog.text
+        hell.evaluate(hell.CLG, 4, 2, 0.2, 1e-4)
+        assert caplog.text.count("smallest x") == 1
+        assert "nf=4" in caplog.text
+        # only once per number of flavors
+        hell.evaluate(hell.CLG, 4, 2, 0.2, 1e-5)
+        assert caplog.text.count("smallest x") == 1
+        hell.evaluate(hell.CLG, 5, 2, 0.2, 1e-5)
+        assert caplog.text.count("smallest x") == 2
