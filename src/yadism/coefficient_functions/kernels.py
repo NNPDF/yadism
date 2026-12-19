@@ -163,14 +163,54 @@ def cc_weights(coupling_constants, Q2, cc_mask, nf, is_pv):
         # but it contributes to the average
         tot_ch_sq += w
     # gluon coupling = charge sum
-    if rest == 0 and is_pv:
-        tot_ch_sq *= -1
+    if is_pv:
+        tot_ch_sq *= cc_pv_sign(cc_mask, rest)
     weights["g"][21] = tot_ch_sq / norm / 2
     # add singlet
     for q in weights["ns"]:
         weights["s"][q] = tot_ch_sq / norm / 2
         weights["s"][-q] = tot_ch_sq / norm / 2
     return weights
+
+
+def cc_pv_sign(cc_mask, rest):
+    r"""Sign of the parity-violating gluon and singlet weights in |CC|.
+
+    The gluon and singlet coefficient functions of :math:`F_3` are those for
+    the production of a heavy *quark*: a heavy anti-quark gives the opposite
+    sign. Which of the two is produced depends on both the charge of the
+    :math:`W` and the type of the heavy flavor: a :math:`W^+` produces
+    up-type quarks (:math:`c, t`) and down-type anti-quarks
+    (:math:`\bar b`), a :math:`W^-` the conjugate.
+
+    Equivalently, the sign is opposite to that of the (Born) weight of the
+    heavy parton in the scheme where it is active, see `@F3-sign@`.
+
+    Parameters
+    ----------
+    cc_mask : str
+        participating flavors on the CKM matrix
+    rest : int
+        1 for :math:`W^+`, 0 for :math:`W^-`
+
+    Returns
+    -------
+    int
+        sign
+
+    Raises
+    ------
+    ValueError
+        if the mask contains both up- and down-type flavors, for which the
+        sign is not defined
+    """
+    parities = {(br.quark_names.index(fl) + 1) % 2 for fl in cc_mask}
+    if len(parities) != 1:
+        raise ValueError(
+            f"The sign of the parity-violating gluon weight is undefined for '{cc_mask}'"
+        )
+    # heavy (anti-)parton sign as in the loop above: 1 if q % 2 == rest
+    return -1 if parities.pop() == rest else 1
 
 
 def cc_weights_even(coupling_constants, Q2, cc_mask, nf, is_pv):

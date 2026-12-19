@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from yadism import observable_name as on
@@ -159,3 +160,44 @@ def test_generate_heavy_pc():
 #                 {21: -1}
 #             ]
 #             check(ps, w)
+
+
+def test_cc_weights_pv_sign():
+    """The parity-violating gluon and singlet depend on the W charge and on
+    the heavy flavor: their sign is opposite to that of the Born weight of
+    the heavy parton, in the scheme where it is active."""
+    from eko import basis_rotation as br
+
+    from yadism.coefficient_functions import kernels as ker
+
+    # W+ produces c, bbar and t
+    expected = {(4, True): 1, (5, True): -1, (6, True): 1}
+    for ihq in (4, 5, 6):
+        expected[(ihq, False)] = -expected[(ihq, True)]
+    for pid in (-11, 11, 12, -12, -13, 13):
+        cc = MockCouplingConstants(pid)
+        w_plus = ker.is_w_plus_projectile(pid)
+        for ihq in (4, 5, 6):
+            mask = br.quark_names[ihq - 1]
+            nf = ihq - 1
+            pv = ker.cc_weights(cc, 10.0, mask, nf, True)
+            pc = ker.cc_weights(cc, 10.0, mask, nf, False)
+            # parity conserving: always positive
+            assert pc["g"][21] > 0
+            assert all(v > 0 for v in pc["s"].values())
+            # parity violating: same size, absolute sign
+            sign = expected[(ihq, w_plus)]
+            assert pv["g"][21] == sign * pc["g"][21]
+            for q, v in pv["s"].items():
+                assert v == sign * pc["s"][q]
+            # Born heavy parton, in the scheme with one more flavor
+            born = ker.cc_weights(cc, 10.0, mask, ihq, True)["ns"]
+            (hq,) = [q for q in born if abs(q) == ihq]
+            # W+ absorbs cbar, b and tbar
+            assert (hq > 0) == (expected[(ihq, w_plus)] < 0)
+            assert np.sign(born[hq]) == np.sign(hq)
+            assert np.sign(pv["g"][21]) == -np.sign(born[hq])
+    # undefined for mixed masks
+    with pytest.raises(ValueError, match="undefined"):
+        ker.cc_weights(MockCouplingConstants(11), 10.0, "cb", 3, True)
+    assert ker.cc_weights(MockCouplingConstants(11), 10.0, "cb", 3, False)["g"][21] > 0

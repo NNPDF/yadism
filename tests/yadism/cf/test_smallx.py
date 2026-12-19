@@ -535,3 +535,30 @@ class TestRunner:
             obs_above = {**sx_obs, "observables": {"F2_light": [dict(x=xgrid[1], Q2=50.0)]}}
             with pytest.raises(ValueError, match="out of range"):
                 yadism.run_yadism({**theory, "DAMP": 0}, obs_above)
+
+    def test_heavy_cc_flavor_sign(self, fake_hell):
+        """A W+ produces c but bbar: F3 has opposite sign, F2 and FL do not."""
+        ig = br.flavor_basis_pids.index(21)
+        for fns in ("FFNS", "FFN0"):
+            d = {}
+            for hq, nf in (("charm", 3), ("bottom", 4)):
+                names = [f"{k}_{hq}" for k in ("F2", "FL", "F3")]
+                theory = {**sx_theory, "FNS": fns, "NfFF": nf, "PTO": 2}
+                obs = {
+                    **sx_obs,
+                    "prDIS": "CC",
+                    "ProjectileDIS": "positron",
+                    "observables": {n: [dict(x=xgrid[1], Q2=50.0)] for n in names},
+                }
+                res = yadism.run_yadism(theory, obs)
+                fo = yadism.run_yadism({**theory, "smallx_res": 0}, obs)
+                for n in names:
+                    d[n] = (
+                        res[n][0].orders[(0, 0, 0, 0)][0][ig]
+                        - fo[n][0].orders[(0, 0, 0, 0)][0][ig]
+                    )
+                    assert np.abs(d[n]).max() > 0
+            for kind, sign in (("F2", 1), ("FL", 1), ("F3", -1)):
+                c, b = d[f"{kind}_charm"], d[f"{kind}_bottom"]
+                k = np.argmax(np.abs(c))
+                assert np.sign(c[k]) == sign * np.sign(b[k])
