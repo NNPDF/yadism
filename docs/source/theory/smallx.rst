@@ -100,7 +100,9 @@ of active flavors of the coefficient function, and stores
     As a consequence, an output computed with ``smallx_res = 1`` is only valid
     for the strong coupling of the theory card it has been computed with, and
     the coupling can not be changed when applying |PDF| (or in the PineAPPL
-    grid).
+    grid). :meth:`yadism.output.Output.apply_pdf_theory` and the other
+    ``apply_pdf`` methods raise an error if a different coupling is given;
+    nothing can prevent it for an exported PineAPPL grid.
 
 The resummation is activated by the theory card entry ``smallx_res``:
 
@@ -115,6 +117,11 @@ Uncertainty of the resummation
 differs from the default by subleading logarithms. It is selected with
 ``yadism.hell.configure(..., llp=True)`` and the difference between the two
 variants can be used as an estimate of the uncertainty of the resummation.
+
+The variant is a setting of the library and not of the theory card: it is
+recorded, together with the version of |HELL|, in the entry ``smallx`` of the
+output and in the metadata ``yadism_smallx`` of the exported PineAPPL grid, so
+that the two kinds of grids can be told apart.
 
 Limitations
 -----------
@@ -133,6 +140,9 @@ Limitations
   card): no resummed contribution is added and a warning is logged. With
   ``DAMP = -1`` these contributions are kept by the combination, and the
   error is raised.
+- The |HELL| tables start at :math:`x = 10^{-9}`: below, the tabulated part
+  of the resummed contribution is frozen and not extrapolated (a warning is
+  logged).
 - Massive |NC| coefficient functions and matching functions can only be
   matched to |NLO| and |NNLO|; massive |CC| ones are always matched to |NLO|.
 - The massive |HELL| tables only cover charm- and bottom-like masses: no

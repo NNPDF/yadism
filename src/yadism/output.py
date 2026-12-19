@@ -25,6 +25,10 @@ from . import observable_name as on
 from .esf.result import ESFResult, EXSResult
 from .strong_coupling import StrongCoupling
 
+SMALLX_ALPHAS_RTOL = 2e-3
+"""Relative tolerance on the strong coupling applied to a small-x resummed
+output, with respect to the one the resummation has been computed with."""
+
 
 class MaskedPDF:
     """Mask some pids of a PDF set to be 0.
@@ -57,6 +61,59 @@ class Output(dict):
 
     theory = None
     observables = None
+
+    @property
+    def is_smallx_resummed(self):
+        """Does the output contain small-x resummed contributions?
+
+        They are all-order in the strong coupling and are stored, coupling
+        included, together with the :math:`O(a_s^0)` terms.
+        """
+        if self.get("smallx") is not None:
+            return True
+        return bool((self.theory or {}).get("smallx_res", 0))
+
+    def check_smallx_coupling(self, alpha_s):
+        r"""Check the strong coupling to be applied to a resummed output.
+
+        A small-x resummed output already contains the strong coupling of its
+        theory card, at :math:`\mu_R = Q`, inside the resummed contribution:
+        joining the fixed orders with another coupling would be inconsistent.
+
+        Parameters
+        ----------
+        alpha_s : callable
+            :math:`\alpha_s(\mu_R)`, the running strong coupling
+
+        Raises
+        ------
+        ValueError
+            if the coupling differs from the one of the theory card by more
+            than :data:`SMALLX_ALPHAS_RTOL` at any of the scales of the output
+        """
+        if not self.is_smallx_resummed:
+            return
+        if self.theory is None:
+            raise ValueError(
+                "The output contains small-x resummed contributions, but not the"
+                " theory card they have been computed with: the strong coupling"
+                " can not be checked"
+            )
+        ref = StrongCoupling.from_theory(self.theory)
+        q2s = set()
+        for obs in self:
+            if on.ObservableName.is_valid(obs) and self[obs] is not None:
+                q2s.update(float(kin.Q2) for kin in self[obs])
+        for q2 in sorted(q2s):
+            expected = ref.alpha_s(q2)
+            given = alpha_s(np.sqrt(q2))
+            if not np.isclose(given, expected, rtol=SMALLX_ALPHAS_RTOL, atol=0.0):
+                raise ValueError(
+                    "The output contains small-x resummed contributions, which are"
+                    " only valid for the strong coupling of its theory card:"
+                    f" at Q2={q2:g} GeV^2 alpha_s={given:.6g} has been given, but"
+                    f" {expected:.6g} has been used. Recompute the output instead."
+                )
 
     def apply_pdf(self, lhapdf_like):
         r"""Compute all observables for the given PDF.
@@ -128,6 +185,9 @@ class Output(dict):
             :math:`Q^2`, result and error
 
         """
+        # a resummed output is tied to its coupling
+        self.check_smallx_coupling(alpha_s)
+
         # iterate
         ret = PDFOutput()
 

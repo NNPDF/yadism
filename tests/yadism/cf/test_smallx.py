@@ -562,3 +562,51 @@ class TestRunner:
                 c, b = d[f"{kind}_charm"], d[f"{kind}_bottom"]
                 k = np.argmax(np.abs(c))
                 assert np.sign(c[k]) == sign * np.sign(b[k])
+
+    def test_provenance_and_coupling(self, fake_hell, tmp_path):
+        """The output knows it is resummed, and refuses another coupling."""
+        from yadism.output import Output
+        from yadism.strong_coupling import StrongCoupling
+
+        class ToyPDF:
+            def xfxQ2(self, pid, x, _Q2):
+                return (1.0 - x) ** 4 if pid == 21 else 0.0
+
+            def hasFlavor(self, pid):
+                return pid == 21
+
+        res = self.run(["F2_light"], PTO=2)
+        fo = self.run(["F2_light"], PTO=2, smallx_res=0)
+        assert res["smallx"] == hell.info()
+        assert res.is_smallx_resummed
+        assert "smallx" not in fo
+        assert not fo.is_smallx_resummed
+        # same coupling: fine
+        val = res.apply_pdf(ToyPDF())["F2_light"][0]["result"]
+        assert np.isfinite(val)
+        # another coupling: only the fixed order accepts it
+        other = {**res.theory, "alphas": 0.120}
+        fo.apply_pdf_theory(ToyPDF(), other)
+        with pytest.raises(ValueError, match="only valid for the strong coupling"):
+            res.apply_pdf_theory(ToyPDF(), other)
+        sc = StrongCoupling.from_theory(res.theory)
+        for factor, ok in ((1.0, True), (1.001, True), (1.01, False)):
+            alpha_s = lambda muR, f=factor: f * sc.alpha_s(muR**2)
+            args = (ToyPDF(), alpha_s, lambda _muR: 0.0, 1.0, 1.0)
+            if ok:
+                res.apply_pdf_alphas_alphaqed_xir_xif(*args)
+            else:
+                with pytest.raises(ValueError, match="alpha_s="):
+                    res.apply_pdf_alphas_alphaqed_xir_xif(*args)
+        # it survives the serialization
+        res.dump_tar(tmp_path / "out.tar")
+        loaded = Output.load_tar(tmp_path / "out.tar")
+        assert loaded["smallx"] == res["smallx"]
+        with pytest.raises(ValueError, match="only valid for the strong coupling"):
+            loaded.apply_pdf_theory(ToyPDF(), other)
+        assert res.get_raw()["smallx"] == res["smallx"]
+        # outputs computed before the variant was recorded
+        del loaded["smallx"]
+        assert loaded.is_smallx_resummed
+        loaded.theory = None
+        assert not loaded.is_smallx_resummed

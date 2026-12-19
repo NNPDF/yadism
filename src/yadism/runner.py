@@ -232,6 +232,10 @@ class Runner:
         self._output.update(interpolator.to_dict())
         self._output["pids"] = br.flavor_basis_pids
         self._output["projectilePID"] = coupling_constants.obs_config["projectilePID"]
+        if smallx_res:
+            # the variant of the resummation is a setting of the library and
+            # not of the theory card: keep track of it
+            self._output["smallx"] = hell.info()
 
     def get_sf(self, obs_name):
         """Return associated SF object."""

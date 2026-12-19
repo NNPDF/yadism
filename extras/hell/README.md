@@ -60,13 +60,24 @@ Since the resummed contribution is not polynomial in the strong coupling,
 yadism computes `alpha_s(Q^2)` from the theory card (keys `alphas`, `Qref`,
 `nfref`, `ModEv`, masses and thresholds, as used by eko) and stores the
 resummed contribution, coupling included, together with the `O(alpha_s^0)`
-terms. **The output is then only valid for the `alpha_s` of the theory card.**
+terms. **The output is then only valid for the `alpha_s` of the theory card**:
+applying a PDF with another coupling (by more than 0.2% at any scale of the
+output) raises an error. This protects yadism's own `apply_pdf*` methods only:
+a PineAPPL grid can still be convolved with any coupling.
+
+The variant of the resummation is a setting of the library, not of the theory
+card: yadism stores it, with the version of HELLx, in the output (entry
+`smallx`) and in the metadata of the exported PineAPPL grid (key
+`yadism_smallx`), e.g. `{"resummation": "NLL", "variant": "LLp",
+"hellx_version": "HELLx_3_0"}`.
 
 ## The C shim (`hellx_shim.cc`)
 
 | symbol | role |
 |---|---|
-| `hellx_shim_load(datapath, llp)` | stores the table directory and selects the default (`llp = 0`) or the LL' (`llp = 1`) variant; drops any table loaded before; fails if no usable set of tables of that variant is found |
+| `hellx_shim_load(datapath, llp)` | stores the table directory and selects the default (`llp = 0`) or the LL' (`llp = 1`) variant; on success drops any table loaded before; fails if no usable set of tables of that variant is found, leaving the previous configuration untouched |
+| `hellx_shim_version()` | version of the HELLx code the shim has been compiled against |
+| `hellx_shim_xmin(nf, &xmin)` | smallest `x` of the tables for `nf` flavours |
 | `hellx_shim_last_error()` | description of the last failure of `load` or of a check (e.g. the name of the missing table) |
 | `hellx_shim_alphas_range(nf, &min, &max)` | `alpha_s` range tabulated for `nf` flavours |
 | `hellx_shim_mass_range(nf, &min, &max)` | heavy-quark masses (GeV) covered by the massive tables for `nf` flavours |
@@ -101,6 +112,11 @@ thread safe.
 The tests of the compiled shim (`tests/yadism/test_hell_shim.py`) run only if
 `YADISM_HELL_SHIM` and `YADISM_HELL_DATA` are set; each scenario runs in a
 subprocess which has to survive and catch a python exception.
+
+The tables start at `x = 1e-9` (HELLx 3.0). Below, HELLx does not extrapolate:
+the tabulated part of the result is frozen at its value there (`x * deltaC` is
+constant), silently since the shim runs HELLx in quiet mode. yadism logs a
+warning, once per `nf`, when a convolution reaches below this point.
 
 The massive tables of HELLx are computed for a discrete set of physical charm
 and bottom masses (1.2-1.8 GeV and 4.1-4.95 GeV in HELLx 3.0), and HELLx
