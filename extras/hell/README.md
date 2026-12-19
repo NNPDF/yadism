@@ -53,6 +53,9 @@ variant of the resummation based on the LL' anomalous dimension (tables in
 `data/NLL-LLp`, the approach of arXiv:1708.07510); the difference with respect
 to the default is the usual estimate of the uncertainty of the resummation.
 
+`smallx_res` accepts 0 and 1 only (also as strings, as eko does); anything
+else is an error, and `"0"` is off.
+
 The resummation is matched to the order of the coefficient functions
 (`PTODIS`): NLO+NLL, NNLO+NLL and (massless only) N3LO+NLL.
 
@@ -161,8 +164,27 @@ tables, would otherwise receive a contribution from that quark.
   limit, but for CC it does so with the full `Khg` in `F2` (instead of half of
   it) and with zero in `F3` (instead of minus half of it). yadism builds the
   massless limit of the CC functions itself in that region.
-- No resummed contribution is added for heavy quarks not covered by the massive
-  tables (top): a warning is logged.
+- No resummed contribution is added for top, which the massive tables do not
+  cover: a warning is logged. For charm and bottom a mass which is not covered
+  is an error, since the contribution would otherwise be dropped silently, and
+  possibly for some kinematic points only. This can happen for masses far from
+  the tabulated ones, but also for a strong coupling far from the one HELLx
+  assumes, through the internal `Q(alpha_s)`: e.g. with `alpha_s(MZ) = 0.1137`
+  and `mb = 4.92 GeV` bottom leaves the tables between `Q^2 = 25` and
+  `100 GeV^2` for `nf = 4`.
+- The extra axial contribution to the massive NC `FL` (Z exchange) is used as
+  HELLx provides it, but it is uncertain: the `O(alpha_s^2)` term of its
+  expansion does not reproduce the exact fixed-order coefficient at small `x`
+  (ratio to LeProHQ at `x = 1e-7`, `Q^2 = 8 GeV^2`: 1.200 for the axial-axial
+  coupling, against 0.999 for the vector-vector one), which is traced to a
+  coefficient in the HELLx code. This is a comparison of coefficients: it
+  does not quantify the effect on the observable.
+- In a ZM-VFNS yadism activates a flavour at its threshold whatever `MaxNfPdf`
+  and `MaxNfAs` say, while pineko honours them when joining the orders. Since
+  the resummed term contains coupling and HELL coefficient for the number of
+  flavours yadism uses, a resummed ZM-VFNS run with points above such a cap
+  is refused: move the threshold (e.g. `ktThr`) above the kinematics or raise
+  the caps. FONLL is not concerned (explicit `NfFF`).
 - Not yet implemented: intrinsic heavy-quark contributions.
 - Scale variations are not applied to the resummed contribution.
 - `alpha_s` ranges of HELLx 3.0: `nf = 3, 4`: [0.05, 0.35]; `nf = 5`:

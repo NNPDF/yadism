@@ -89,6 +89,10 @@ class Runner:
         # in the output as its reference
         theory = copy.deepcopy(theory)
         observables = copy.deepcopy(observables)
+        # normalize the switch of the small-x resummation, also in the card
+        # which is saved with the output
+        if "smallx_res" in theory:
+            theory["smallx_res"] = hell.parse_switch(theory["smallx_res"])
         new_theory, new_observables = compatibility.update(theory, observables)
 
         # Store inputs
@@ -117,7 +121,7 @@ class Runner:
 
         # small-x resummation: the resummed coefficient functions are not
         # polynomial in the strong coupling, so we need to compute it here
-        smallx_res = new_theory.get("smallx_res", 0)
+        smallx_res = hell.parse_switch(new_theory.get("smallx_res", 0))
         strong_coupling = None
         if smallx_res:
             if not hell.is_active():
@@ -134,6 +138,32 @@ class Runner:
                     " from MSbar starting from N3LO: N3LO+NLL results are in a mixed scheme."
                 )
             strong_coupling = StrongCoupling.from_theory(theory)
+            # yadism does not know about the maximum number of flavors of the
+            # PDFs and of the coupling: in a VFNS it activates a flavor at
+            # its threshold in any case. Whoever joins the orders downstream
+            # (pineko) honors them instead, while the resummed contribution
+            # already contains the coupling and the HELL coefficient with
+            # the number of flavors used here.
+            if theory["FNS"] == "ZM-VFNS":
+                caps = [
+                    int(theory[k])
+                    for k in ("MaxNfPdf", "MaxNfAs")
+                    if theory.get(k) is not None
+                ]
+                for kins in self._observables["observables"].values():
+                    for kin in kins:
+                        nf = strong_coupling.nf(kin["Q2"])
+                        if caps and nf > min(caps):
+                            raise ValueError(
+                                f"At Q2={kin['Q2']:g} GeV^2 there are {nf} active"
+                                " flavors, more than MaxNfPdf/MaxNfAs ="
+                                f" {min(caps)}: with small-x resummation the"
+                                " number of flavors of the coefficient functions"
+                                " and of the coupling has to be the one used"
+                                " downstream. Move the threshold of the heavy"
+                                " quark above the kinematics (e.g. ktThr), or"
+                                " raise MaxNfPdf and MaxNfAs."
+                            )
         logger.info("Small-x resummation: %s", "NLL" if smallx_res else "off")
         # In FONLL the massless and the asymptotic pieces are only used above the
         # matching scale of the heavy quark, which is active (massless) or

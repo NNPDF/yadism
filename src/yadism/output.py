@@ -21,6 +21,7 @@ import tempfile
 import numpy as np
 import pandas as pd
 import yaml
+from . import hell
 from . import observable_name as on
 from .esf.result import ESFResult, EXSResult
 from .strong_coupling import StrongCoupling
@@ -98,7 +99,7 @@ class Output(dict):
         """
         if self.get("smallx") is not None:
             return True
-        return bool((self.theory or {}).get("smallx_res", 0))
+        return bool(hell.parse_switch((self.theory or {}).get("smallx_res", 0)))
 
     def check_smallx_coupling(self, alpha_s):
         r"""Check the strong coupling to be applied to a resummed output.

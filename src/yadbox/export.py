@@ -6,6 +6,8 @@ import numpy as np
 
 import yadism
 from yadism import observable_name
+from yadism.output import CouplingOfScale
+from yadism.strong_coupling import StrongCoupling
 
 
 def dump_pineappl_to_file(output, filename, obsname):
@@ -124,7 +126,13 @@ def dump_pineappl_to_file(output, filename, obsname):
     grid.set_metadata("theory", json.dumps(output.theory))
     grid.set_metadata("runcard", json.dumps(output.observables))
     grid.set_metadata("yadism_version", yadism.__version__)
-    # small-x resummation: the variant is not part of the theory card
+    # small-x resummation: the resummed terms contain the coupling, which
+    # has to be the one of the theory card written next to them
+    if output.is_smallx_resummed:
+        output.check_smallx_coupling(
+            CouplingOfScale(StrongCoupling.from_theory(output.theory))
+        )
+    # the variant is not part of the theory card
     smallx = output.get("smallx")
     if smallx is not None:
         grid.set_metadata("yadism_smallx", json.dumps(smallx))

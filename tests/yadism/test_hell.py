@@ -233,3 +233,13 @@ def test_x_min(fake_hell, monkeypatch, caplog):
         assert caplog.text.count("smallest x") == 1
         hell.evaluate(hell.CLG, 5, 2, 0.2, 1e-5)
         assert caplog.text.count("smallest x") == 2
+
+
+def test_parse_switch():
+    for value in (None, 0, False, 0.0, "0", " 0 "):
+        assert hell.parse_switch(value) == 0
+    for value in (1, True, 1.0, "1"):
+        assert hell.parse_switch(value) == 1
+    for value in (2, -1, 0.5, "2", "yes", "", [1], "NLL"):
+        with pytest.raises(ValueError, match="smallx_res"):
+            hell.parse_switch(value)

@@ -202,6 +202,48 @@ def configure(shim, data, llp=False):
     )
 
 
+def parse_switch(value):
+    """Normalize the theory card entry ``smallx_res``.
+
+    The supported values are 0 (no resummation) and 1 (|NLL|). As eko does,
+    also their string representation is accepted, and ``None`` is 0: a plain
+    truth test would instead read ``"0"`` as active.
+
+    Parameters
+    ----------
+    value : any
+        entry of the theory card
+
+    Returns
+    -------
+    int
+        0 or 1
+
+    Raises
+    ------
+    ValueError
+        if the value is not one of the supported ones
+    """
+    if value is None:
+        return 0
+    parsed = None
+    if isinstance(value, (bool, int)):
+        parsed = int(value)
+    elif isinstance(value, float) and value.is_integer():
+        parsed = int(value)
+    elif isinstance(value, str):
+        try:
+            parsed = int(value.strip())
+        except ValueError:
+            parsed = None
+    if parsed not in (0, 1):
+        raise ValueError(
+            f"smallx_res = {value!r} is not supported: use 0 (no small-x"
+            " resummation) or 1 (NLL)"
+        )
+    return parsed
+
+
 def info():
     """Describe the resummation provided by the configured library.
 

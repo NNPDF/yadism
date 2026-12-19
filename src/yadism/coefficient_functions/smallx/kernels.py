@@ -175,6 +175,18 @@ def heavy_weights(esf, nf, ihq):
     m2hq = esf.info.m2hq[ihq - 4]
     alphas = esf.info.strong_coupling.alpha_s(esf.Q2, nf)
     if not hell.has_mass(nf, alphas, np.sqrt(m2hq / esf.Q2)):
+        # Charm and bottom are what the tables are made for: if they are not
+        # covered (e.g. for an unusual mass, or for a strong coupling far
+        # from the one HELL assumes) the contribution must not be dropped
+        # silently, in particular for some kinematic points only.
+        if ihq < 6:
+            raise ValueError(
+                f"The mass of the heavy quark {ihq} is not covered by the HELL"
+                f" tables for nf={nf} at Q2={esf.Q2:g} GeV^2 (m={np.sqrt(m2hq):g}"
+                f" GeV, alpha_s={alphas:g}): its small-x resummed contribution"
+                " can not be computed"
+            )
+        # top is never available
         # warn only once per flavor
         if ihq not in _warned_masses:
             _warned_masses.add(ihq)

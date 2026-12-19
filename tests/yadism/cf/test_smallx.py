@@ -731,3 +731,84 @@ class TestRunner:
             ToyPDF(), lambda mu: mus.append(mu) or 0.2, lambda _mu: 0.0, 2.0, 1.0
         )
         np.testing.assert_allclose(mus, [2.0 * np.sqrt(below)])
+
+    def test_switch(self, fake_hell):
+        """Only 0 and 1 are accepted, and "0" is not active."""
+        fo = self.run(["F2_light"], PTO=2, smallx_res=0)
+        for value in ("0", None, False):
+            out = self.run(["F2_light"], PTO=2, smallx_res=value)
+            assert not out.is_smallx_resummed
+            assert "smallx" not in out
+            # the saved card is normalized
+            assert out.theory["smallx_res"] == 0
+            np.testing.assert_allclose(
+                out["F2_light"][0].orders[(0, 0, 0, 0)][0],
+                fo["F2_light"][0].orders[(0, 0, 0, 0)][0],
+            )
+        res = self.run(["F2_light"], PTO=2, smallx_res="1")
+        assert res.is_smallx_resummed and res.theory["smallx_res"] == 1
+        for value in (2, -1, "NLL"):
+            with pytest.raises(ValueError, match="smallx_res"):
+                self.run(["F2_light"], PTO=2, smallx_res=value)
+        # outputs with a card which has not been normalized
+        res.theory["smallx_res"] = "0"
+        del res["smallx"]
+        assert not res.is_smallx_resummed
+
+    def test_flavor_caps(self, fake_hell):
+        """In a VFNS the resummed term can not have more flavors than what is
+        used downstream to join the orders."""
+        thr = (sx_theory["ktThr"] * sx_theory["mt"]) ** 2
+        obs = {
+            **sx_obs,
+            "observables": {"F2_light": [dict(x=xgrid[1], Q2=q) for q in (0.5 * thr, 2 * thr)]},
+        }
+        theory = {**sx_theory, "PTO": 2}
+        out = yadism.run_yadism(theory, obs)
+        assert out.is_smallx_resummed
+        for caps in (dict(MaxNfPdf=5), dict(MaxNfAs=5), dict(MaxNfPdf=5, MaxNfAs=5)):
+            with pytest.raises(ValueError, match="MaxNfPdf/MaxNfAs = 5"):
+                yadism.run_yadism({**theory, **caps}, obs)
+            # fine below the threshold, at fixed order and in a FFNS
+            below = {**sx_obs, "observables": {"F2_light": [dict(x=xgrid[1], Q2=0.5 * thr)]}}
+            yadism.run_yadism({**theory, **caps}, below)
+            yadism.run_yadism({**theory, **caps, "smallx_res": 0}, obs)
+            yadism.run_yadism({**theory, **caps, "FNS": "FFNS", "NfFF": 5}, obs)
+        # no caps given
+        yadism.run_yadism({**theory, "MaxNfPdf": None, "MaxNfAs": None}, obs)
+
+    def test_uncovered_charm_bottom(self, fake_hell, monkeypatch):
+        """Top is never covered and is skipped; charm and bottom must not be
+        dropped silently."""
+        monkeypatch.setattr(hell, "has_mass", lambda _nf, _as, _m_Q: False)
+        for fns in ("FFNS", "FFN0"):
+            for name, ihq in (("F2_charm", 4), ("FL_bottom", 5)):
+                with pytest.raises(ValueError, match=f"heavy quark {ihq} is not covered"):
+                    self.run([name], FNS=fns, NfFF=3, PTO=2)
+            res = self.run(["F2_top"], FNS=fns, NfFF=3, PTO=2)
+            fo = self.run(["F2_top"], FNS=fns, NfFF=3, PTO=2, smallx_res=0)
+            np.testing.assert_allclose(
+                res["F2_top"][0].orders[(0, 0, 0, 0)][0],
+                fo["F2_top"][0].orders[(0, 0, 0, 0)][0],
+            )
+
+    def test_export_checks_coupling(self, fake_hell, tmp_path):
+        """A grid is not written with a theory card which contradicts the
+        coupling of its resummed terms."""
+        pineappl = pytest.importorskip("pineappl")
+        import json
+
+        from yadbox.export import dump_pineappl_to_file
+
+        out = self.run(["F2_light"], PTO=2, RenScaleVar=False, FactScaleVar=False)
+        path = tmp_path / "ok.pineappl.lz4"
+        dump_pineappl_to_file(out, str(path), "F2_light")
+        meta = pineappl.grid.Grid.read(str(path)).metadata
+        assert json.loads(meta["yadism_smallx"]) == out["smallx"]
+        out.theory["alphas"] = 0.120
+        with pytest.raises(ValueError, match="only valid for the strong coupling"):
+            dump_pineappl_to_file(out, str(tmp_path / "bad.pineappl.lz4"), "F2_light")
+        # fixed order outputs are not concerned
+        fo = self.run(["F2_light"], PTO=2, smallx_res=0, RenScaleVar=False, FactScaleVar=False)
+        fo.theory["alphas"] = 0.120
+        dump_pineappl_to_file(fo, str(tmp_path / "fo.pineappl.lz4"), "F2_light")

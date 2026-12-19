@@ -115,6 +115,9 @@ The resummation is activated by the theory card entry ``smallx_res``:
 - ``0`` (default): no resummation,
 - ``1``: |NLL| resummation.
 
+Any other value is rejected (the strings ``"0"`` and ``"1"`` are accepted and
+converted, as eko does).
+
 Uncertainty of the resummation
 ------------------------------
 
@@ -156,6 +159,16 @@ Limitations
   matched to |NLO| and |NNLO|; massive |CC| ones are always matched to |NLO|.
 - The massive |HELL| tables only cover charm- and bottom-like masses: no
   resummed contribution is added for the top quark (a warning is logged).
+  For charm and bottom a mass outside the tables is an error; since |HELL|
+  identifies the hard scale through its own running coupling, this can also
+  happen for values of :math:`\alpha_s(M_Z)` far from 0.118.
+- In the |ZM-VFNS| yadism activates a flavor at its threshold irrespectively
+  of ``MaxNfPdf`` and ``MaxNfAs``: a resummed calculation with kinematic
+  points above such a limit is refused, since the resummed contribution would
+  contain a coupling with more flavors than the one used to join the orders.
+- The axial contribution to the massive |NC| :math:`F_L` is used as provided
+  by |HELL|; the :math:`O(\alpha_s^2)` term of its expansion does not
+  reproduce the fixed order coefficient at small :math:`x`.
 - The small-x resummation of the intrinsic heavy quark contributions is not
   included.
 - Polarized structure functions are not available.
