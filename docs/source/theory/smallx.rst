@@ -112,7 +112,10 @@ of active flavors of the coefficient function, and stores
     attributed to the wrong side. Since the coupling is almost continuous at
     a threshold, the number of active flavors at each :math:`Q^2` is stored
     as well (entry ``nf``), and a theory card with a different number is
-    refused.
+    refused. Coefficient functions, coupling and these checks share a single
+    definition of the thresholds
+    (:func:`yadism.strong_coupling.matching_scales`), so that a point which is
+    exactly at a threshold is on the same side everywhere.
 
 The resummation is activated by the theory card entry ``smallx_res``:
 
@@ -179,6 +182,22 @@ Limitations
   renormalization scale :math:`\xi_R^2 Q^2`, and when it is exported: the
   card has to switch the resummation on and to allow the flavors of the
   output.
+- A resummed term which is skipped because |FONLL| discards it is recorded in
+  the output (``smallx``, entry ``discarded``): a theory card which would keep
+  it (``DAMP = -1``, or a lower matching scale) is refused.
+- With target mass corrections the structure functions are needed at
+  interpolation nodes below the physical point. If the massive channel of a
+  heavy quark is closed at the physical point but open at such a node, and
+  the mass is not covered by the tables there, the calculation stops although
+  the contribution vanishes. This can only happen when charm or bottom leave
+  the tables, i.e. for :math:`\alpha_s(M_Z)` far from 0.118.
+- In |FONLL|-B the double counting term is computed as prescribed in Sec.
+  2.2.3 of :cite:`Bonvini:2017ogt`, i.e. with :math:`\Delta_1 K_{hi}`, on top
+  of the fixed order asymptotic term, which retains the mass logarithms at
+  :math:`O(\alpha_s^2)`. The :math:`O(\alpha_s^2)` term of
+  :math:`\Delta_1 K_{hi}` contains the small-x limit of the same logarithms,
+  which are thus subtracted twice. This is an open point, to be settled with
+  the authors of |HELL|; |FONLL|-C is not concerned.
 - The axial contribution to the massive |NC| :math:`F_L` is used as provided
   by |HELL|; the :math:`O(\alpha_s^2)` term of its expansion does not
   reproduce the fixed order coefficient at small :math:`x`.

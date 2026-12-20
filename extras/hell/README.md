@@ -81,7 +81,7 @@ card: yadism stores it, with the version of HELLx, in the output (entry
 
 | symbol | role |
 |---|---|
-| `hellx_shim_load(datapath, llp)` | stores the table directory and selects the default (`llp = 0`) or the LL' (`llp = 1`) variant; on success drops any table loaded before; fails if no usable set of tables of that variant is found, leaving the previous configuration untouched |
+| `hellx_shim_load(datapath, llp)` | stores the table directory and selects the default (`llp = 0`) or the LL' (`llp = 1`) variant; on success drops any table loaded before; fails, leaving the previous configuration untouched, unless for at least one `nf` the info file is valid, HELLx reads the same `alpha_s` grid from it, and the massless tables of four consecutive nodes (what an interpolation needs) are usable |
 | `hellx_shim_version()` | version of the HELLx code the shim has been compiled against |
 | `hellx_shim_xmin(nf, &xmin)` | smallest `x` of the tables for `nf` flavours |
 | `hellx_shim_last_error()` | description of the last failure of `load` or of a check (e.g. the name of the missing table) |
@@ -195,6 +195,20 @@ tables, would otherwise receive a contribution from that quark.
   card applied to a resummed output with `apply_pdf_theory`, there also at
   the varied scale `XIR^2 Q^2`, and of the card of an exported grid. At fixed
   order the mismatch with pineko above a cap is still there.
+- With target-mass corrections (`TMC` 1 or 3) yadism needs the structure
+  functions at interpolation nodes below the physical point. If a massive
+  heavy-quark channel is closed at the physical point but open at a node, and
+  the mass is not covered there, the run stops although the term vanishes
+  (e.g. bottom in the `nf = 4` massive piece at `x = 0.12`, `Q^2 = 10 GeV^2`
+  with `alpha_s(MZ) = 0.113`). It needs charm or bottom outside the tables, so
+  not with `alpha_s(MZ) = 0.118`.
+- FONLL-B (NLO evolution, NNLO massive): the double-counting term uses
+  `Delta_1 (C(0) + Khg)` as in Sec. 2.2.3 of arXiv:1708.07510, on top of the
+  fixed-order asymptotic term, which keeps the mass logarithms at
+  `O(alpha_s^2)`. The `O(alpha_s^2)` part of `Delta_1 Khg` contains the
+  small-x limit of the same logarithms (`-8 L^2 + 80/3 L` in units of
+  `z C_2g / e_h^2 / a_s^2`), so they are subtracted twice. Open point for the
+  HELL authors; FONLL-C is not affected.
 - Not yet implemented: intrinsic heavy-quark contributions.
 - Scale variations are not applied to the resummed contribution.
 - `alpha_s` ranges of HELLx 3.0: `nf = 3, 4`: [0.05, 0.35]; `nf = 5`:
