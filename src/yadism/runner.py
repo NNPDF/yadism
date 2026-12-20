@@ -37,7 +37,7 @@ from .esf import scale_variations as sv
 from .input import compatibility
 from .output import Output
 from .sf import StructureFunction as SF
-from .strong_coupling import StrongCoupling
+from .strong_coupling import StrongCoupling, check_flavor_caps
 from .xs import CrossSection as XS
 
 logger = logging.getLogger(__name__)
@@ -138,32 +138,16 @@ class Runner:
                     " from MSbar starting from N3LO: N3LO+NLL results are in a mixed scheme."
                 )
             strong_coupling = StrongCoupling.from_theory(theory)
-            # yadism does not know about the maximum number of flavors of the
-            # PDFs and of the coupling: in a VFNS it activates a flavor at
-            # its threshold in any case. Whoever joins the orders downstream
-            # (pineko) honors them instead, while the resummed contribution
-            # already contains the coupling and the HELL coefficient with
-            # the number of flavors used here.
-            if theory["FNS"] == "ZM-VFNS":
-                caps = [
-                    int(theory[k])
-                    for k in ("MaxNfPdf", "MaxNfAs")
-                    if theory.get(k) is not None
-                ]
-                for kins in self._observables["observables"].values():
-                    for kin in kins:
-                        nf = strong_coupling.nf(kin["Q2"])
-                        if caps and nf > min(caps):
-                            raise ValueError(
-                                f"At Q2={kin['Q2']:g} GeV^2 there are {nf} active"
-                                " flavors, more than MaxNfPdf/MaxNfAs ="
-                                f" {min(caps)}: with small-x resummation the"
-                                " number of flavors of the coefficient functions"
-                                " and of the coupling has to be the one used"
-                                " downstream. Move the threshold of the heavy"
-                                " quark above the kinematics (e.g. ktThr), or"
-                                " raise MaxNfPdf and MaxNfAs."
-                            )
+            # the number of flavors has to be the one used downstream
+            check_flavor_caps(
+                theory,
+                (
+                    kin["Q2"]
+                    for kins in self._observables["observables"].values()
+                    for kin in kins
+                ),
+                strong_coupling,
+            )
         logger.info("Small-x resummation: %s", "NLL" if smallx_res else "off")
         # In FONLL the massless and the asymptotic pieces are only used above the
         # matching scale of the heavy quark, which is active (massless) or
@@ -200,12 +184,17 @@ class Runner:
             sv_manager=sv_manager,
             strong_coupling=strong_coupling,
         )
-        
+
         # The n3lo_cf_variations are ordered as (C2g, C2q, CLg, CLq)
         # If only one number is passed, all are set to that
         if isinstance(theory["n3lo_cf_variation"], int):
-            theory["n3lo_cf_variation"] = (theory["n3lo_cf_variation"], theory["n3lo_cf_variation"], theory["n3lo_cf_variation"], theory["n3lo_cf_variation"])
-            
+            theory["n3lo_cf_variation"] = (
+                theory["n3lo_cf_variation"],
+                theory["n3lo_cf_variation"],
+                theory["n3lo_cf_variation"],
+                theory["n3lo_cf_variation"],
+            )
+
         # pass theory params
         theory_params = dict(
             pto=pto,

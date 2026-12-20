@@ -161,11 +161,19 @@ Limitations
   resummed contribution is added for the top quark (a warning is logged).
   For charm and bottom a mass outside the tables is an error; since |HELL|
   identifies the hard scale through its own running coupling, this can also
-  happen for values of :math:`\alpha_s(M_Z)` far from 0.118.
+  happen for values of :math:`\alpha_s(M_Z)` far from 0.118. The coverage is
+  only required if the contribution does not vanish, i.e. if the boson
+  couples to the heavy quark and, for the massive coefficient functions,
+  above the production threshold.
 - In the |ZM-VFNS| yadism activates a flavor at its threshold irrespectively
   of ``MaxNfPdf`` and ``MaxNfAs``: a resummed calculation with kinematic
   points above such a limit is refused, since the resummed contribution would
   contain a coupling with more flavors than the one used to join the orders.
+  The same holds when a theory card is applied to a resummed output
+  (:meth:`yadism.output.Output.apply_pdf_theory`), also for the varied
+  renormalization scale :math:`\xi_R^2 Q^2`, and when it is exported: the
+  card has to switch the resummation on and to allow the flavors of the
+  output.
 - The axial contribution to the massive |NC| :math:`F_L` is used as provided
   by |HELL|; the :math:`O(\alpha_s^2)` term of its expansion does not
   reproduce the fixed order coefficient at small :math:`x`.

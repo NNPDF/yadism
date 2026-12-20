@@ -24,7 +24,7 @@ import yaml
 from . import hell
 from . import observable_name as on
 from .esf.result import ESFResult, EXSResult
-from .strong_coupling import StrongCoupling
+from .strong_coupling import StrongCoupling, check_flavor_caps
 
 SMALLX_ALPHAS_RTOL = 2e-3
 """Relative tolerance on the strong coupling applied to a small-x resummed
@@ -101,6 +101,51 @@ class Output(dict):
             return True
         return bool(hell.parse_switch((self.theory or {}).get("smallx_res", 0)))
 
+    def _q2s(self):
+        """Collect the scales of all the kinematic points."""
+        q2s = set()
+        for obs in self:
+            if on.ObservableName.is_valid(obs) and self[obs] is not None:
+                q2s.update(float(kin.Q2) for kin in self[obs])
+        return sorted(q2s)
+
+    def check_smallx_theory(self, theory, xiR=1.0):
+        r"""Check a theory card to be used with a resummed output.
+
+        The runner refuses the cards for which the resummed contributions
+        would be inconsistent, but the card of an output can be changed
+        afterwards, or come from an older version: the same conditions are
+        required here.
+
+        Parameters
+        ----------
+        theory : dict
+            theory runcard
+        xiR : float
+            ratio :math:`\mu_R/Q` at which the fixed orders are joined
+
+        Raises
+        ------
+        ValueError
+            if the card does not ask for the resummation, or if it limits the
+            number of flavors below the ones active at :math:`Q^2` or at
+            :math:`\mu_R^2`
+        """
+        if not self.is_smallx_resummed:
+            return
+        if theory is None:
+            raise ValueError(
+                "The output contains small-x resummed contributions, but no"
+                " theory card"
+            )
+        if not hell.parse_switch(theory.get("smallx_res", 0)):
+            raise ValueError(
+                "The output contains small-x resummed contributions, but the"
+                " theory card has smallx_res = 0"
+            )
+        q2s = self._q2s()
+        check_flavor_caps(theory, q2s + [q2 * xiR**2 for q2 in q2s])
+
     def check_smallx_coupling(self, alpha_s):
         r"""Check the strong coupling to be applied to a resummed output.
 
@@ -134,11 +179,7 @@ class Output(dict):
         stored = (self.get("smallx") or {}).get("alphas")
         stored = {float(sq2): float(salphas) for sq2, salphas in stored or []}
         ref = None
-        q2s = set()
-        for obs in self:
-            if on.ObservableName.is_valid(obs) and self[obs] is not None:
-                q2s.update(float(kin.Q2) for kin in self[obs])
-        for q2 in sorted(q2s):
+        for q2 in self._q2s():
             expected = stored.get(q2)
             if expected is None:
                 # outputs computed before the values were stored: reconstruct
@@ -202,6 +243,7 @@ class Output(dict):
             output dictionary with all structure functions for all x, Q2, result and error
 
         """
+        self.check_smallx_theory(theory, theory["XIR"])
         sc = StrongCoupling.from_theory(theory)
         alpha_s = CouplingOfScale(sc)
         alpha_qed = lambda _muR: theory["alphaqed"]

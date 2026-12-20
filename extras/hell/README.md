@@ -171,7 +171,10 @@ tables, would otherwise receive a contribution from that quark.
   the tabulated ones, but also for a strong coupling far from the one HELLx
   assumes, through the internal `Q(alpha_s)`: e.g. with `alpha_s(MZ) = 0.1137`
   and `mb = 4.92 GeV` bottom leaves the tables between `Q^2 = 25` and
-  `100 GeV^2` for `nf = 4`.
+  `100 GeV^2` for `nf = 4`. The coverage is only asked for contributions
+  which do not vanish: not if the boson does not couple to the heavy quark
+  and, for the massive functions (not for their massless limit), not below
+  the production threshold.
 - The extra axial contribution to the massive NC `FL` (Z exchange) is used as
   HELLx provides it, but it is uncertain: the `O(alpha_s^2)` term of its
   expansion does not reproduce the exact fixed-order coefficient at small `x`
@@ -184,7 +187,11 @@ tables, would otherwise receive a contribution from that quark.
   the resummed term contains coupling and HELL coefficient for the number of
   flavours yadism uses, a resummed ZM-VFNS run with points above such a cap
   is refused: move the threshold (e.g. `ktThr`) above the kinematics or raise
-  the caps. FONLL is not concerned (explicit `NfFF`).
+  the caps. FONLL is not concerned (explicit `NfFF`). The same conditions
+  (resummation switched on, flavours within the caps) are asked of a theory
+  card applied to a resummed output with `apply_pdf_theory`, there also at
+  the varied scale `XIR^2 Q^2`, and of the card of an exported grid. At fixed
+  order the mismatch with pineko above a cap is still there.
 - Not yet implemented: intrinsic heavy-quark contributions.
 - Scale variations are not applied to the resummed contribution.
 - `alpha_s` ranges of HELLx 3.0: `nf = 3, 4`: [0.05, 0.35]; `nf = 5`:

@@ -1,4 +1,5 @@
 import numpy as np
+import copy
 import pytest
 from eko import basis_rotation as br
 
@@ -791,6 +792,78 @@ class TestRunner:
                 res["F2_top"][0].orders[(0, 0, 0, 0)][0],
                 fo["F2_top"][0].orders[(0, 0, 0, 0)][0],
             )
+
+    def test_vanishing_heavy_needs_no_coverage(self, fake_hell, monkeypatch):
+        """No mass coverage is asked for heavy contributions which vanish."""
+        monkeypatch.setattr(hell, "has_mass", lambda _nf, _as, _m_Q: False)
+        mb2 = sx_theory["mb"] ** 2
+        card = dict(FNS="FFNS", NfFF=4, PTO=2)
+        # below the production threshold: Q2 (1-x)/x <= 4 mb^2
+        q2 = 4.0 * mb2 * xgrid[-2] / (1.0 - xgrid[-2]) * 0.9
+        closed = {**sx_obs, "observables": {"FL_bottom": [dict(x=xgrid[-2], Q2=q2)]}}
+        out = yadism.run_yadism({**sx_theory, **card}, closed)
+        fo = yadism.run_yadism({**sx_theory, **card, "smallx_res": 0}, closed)
+        np.testing.assert_array_equal(
+            out["FL_bottom"][0].orders[(0, 0, 0, 0)][0],
+            fo["FL_bottom"][0].orders[(0, 0, 0, 0)][0],
+        )
+        # the massless limit has no threshold
+        with pytest.raises(ValueError, match="heavy quark 5 is not covered"):
+            yadism.run_yadism({**sx_theory, **card, "FNS": "FFN0"}, closed)
+        # the boson does not couple to the heavy quark
+        obs = {
+            **sx_obs,
+            "NCPositivityCharge": "d",
+            "observables": {"FL_bottom": [dict(x=xgrid[1], Q2=100.0)]},
+        }
+        for fns in ("FFNS", "FFN0"):
+            out = yadism.run_yadism({**sx_theory, **card, "FNS": fns}, obs)
+            fo = yadism.run_yadism({**sx_theory, **card, "FNS": fns, "smallx_res": 0}, obs)
+            np.testing.assert_array_equal(
+                out["FL_bottom"][0].orders[(0, 0, 0, 0)][0],
+                fo["FL_bottom"][0].orders[(0, 0, 0, 0)][0],
+            )
+            with pytest.raises(ValueError, match="heavy quark 5 is not covered"):
+                yadism.run_yadism(
+                    {**sx_theory, **card, "FNS": fns}, {**obs, "NCPositivityCharge": None}
+                )
+
+    def test_applied_theory(self, fake_hell, tmp_path):
+        """A resummed output is neither applied nor exported with a card which
+        the runner would refuse."""
+        thr = (sx_theory["ktThr"] * sx_theory["mt"]) ** 2
+        obs = {**sx_obs, "observables": {"F2_light": [dict(x=xgrid[1], Q2=0.5 * thr)]}}
+        theory = {**sx_theory, "PTO": 2, "MaxNfPdf": 5, "MaxNfAs": 5}
+        out = yadism.run_yadism(theory, obs)
+
+        class Pdf:
+            def hasFlavor(self, pid):
+                return pid == 21
+
+            def xfxQ2(self, pid, z, _mu2):
+                return (1 - z) ** 4 if pid == 21 else 0.0
+
+        out.apply_pdf(Pdf())
+        # the varied renormalization scale crosses the top threshold
+        with pytest.raises(ValueError, match="MaxNfPdf/MaxNfAs = 5"):
+            out.apply_pdf_theory(Pdf(), {**out.theory, "XIR": 2.0})
+        out.apply_pdf_theory(Pdf(), {**out.theory, "XIR": 2.0, "MaxNfPdf": 6, "MaxNfAs": 6})
+        with pytest.raises(ValueError, match="smallx_res = 0"):
+            out.apply_pdf_theory(Pdf(), {**out.theory, "smallx_res": "0"})
+        # fixed order outputs are not concerned
+        fo = yadism.run_yadism({**theory, "smallx_res": 0}, obs)
+        fo.apply_pdf_theory(Pdf(), {**fo.theory, "XIR": 2.0})
+        # export
+        pytest.importorskip("pineappl")
+        from yadbox.export import dump_pineappl_to_file
+
+        for change in (dict(smallx_res="0"), dict(ktThr=0.1)):
+            bad = copy.deepcopy(out)
+            bad.theory.update(change)
+            path = tmp_path / "bad.pineappl.lz4"
+            with pytest.raises(ValueError, match="smallx_res = 0|MaxNfPdf/MaxNfAs"):
+                dump_pineappl_to_file(bad, str(path), "F2_light")
+            assert not path.exists()
 
     def test_export_checks_coupling(self, fake_hell, tmp_path):
         """A grid is not written with a theory card which contradicts the

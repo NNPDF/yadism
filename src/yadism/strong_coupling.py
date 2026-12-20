@@ -138,3 +138,51 @@ class StrongCoupling:
             :math:`\alpha_s(\mu_R^2)`
         """
         return 4.0 * np.pi * self.a_s(mu2, nf)
+
+
+def check_flavor_caps(theory, mu2s, strong_coupling=None):
+    r"""Check that no scale needs more flavors than the theory card allows.
+
+    yadism does not know about the maximum number of flavors of the |PDF| and
+    of the coupling (``MaxNfPdf`` and ``MaxNfAs``): in a |VFNS| it activates a
+    flavor at its threshold in any case. Whoever joins the orders downstream
+    (pineko) honors them instead. This matters for outputs with small-x
+    resummed contributions, which already contain the coupling and the |HELL|
+    coefficient with the number of flavors used here.
+
+    Parameters
+    ----------
+    theory : dict
+        theory runcard
+    mu2s : iterable(float)
+        squared scales
+    strong_coupling : StrongCoupling or None
+        running coupling of the theory card; built if not given
+
+    Raises
+    ------
+    ValueError
+        if there are more active flavors than allowed at any of the scales
+    """
+    if theory["FNS"] != "ZM-VFNS":
+        return
+    caps = [
+        int(theory[k]) for k in ("MaxNfPdf", "MaxNfAs") if theory.get(k) is not None
+    ]
+    if not caps:
+        return
+    if strong_coupling is None:
+        strong_coupling = StrongCoupling.from_theory(theory)
+    for mu2 in mu2s:
+        nf = strong_coupling.nf(mu2)
+        if nf > min(caps):
+            raise ValueError(
+                f"At the scale {mu2:g} GeV^2 there are {nf} active"
+                " flavors, more than MaxNfPdf/MaxNfAs ="
+                f" {min(caps)}: with small-x resummation the"
+                " number of flavors of the coefficient functions"
+                " and of the coupling has to be the one used"
+                " downstream. Move the threshold of the heavy"
+                " quark above the kinematics and the varied scales (e.g."
+                " ktThr), or raise MaxNfPdf and MaxNfAs."
+            )

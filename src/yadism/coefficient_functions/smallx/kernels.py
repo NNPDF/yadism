@@ -148,11 +148,14 @@ def generate_light(esf, nf, light_kernels):
     return elems
 
 
-def heavy_weights(esf, nf, ihq):
+def heavy_weights(esf, nf, ihq, massive=False):
     """Collect the weights of a heavy quark, if it can be resummed.
 
     The massive |HELL| tables only cover charm- and bottom-like masses: for
-    other heavy quarks (i.e. top) no resummed contribution is added.
+    other heavy quarks (i.e. top) no resummed contribution is added. The
+    coverage is only required for contributions which do not vanish: there
+    is none if the boson does not couple to the heavy quark or, for the
+    massive coefficient functions, below the production threshold.
 
     Parameters
     ----------
@@ -162,17 +165,40 @@ def heavy_weights(esf, nf, ihq):
         number of light flavors
     ihq : int
         heavy quark flavor
+    massive : bool
+        apply the production threshold of the massive coefficient functions
+        (and not for their massless limit)
 
     Returns
     -------
     dict or None
-        mapping channel -> weights, or ``None`` if no resummed contribution
-        can be computed
+        mapping channel -> weights, or ``None`` if there is no resummed
+        contribution, or it can not be computed
     """
     is_cc = esf.process == "CC"
     if not check_kind(esf, massive_cc=is_cc) or is_discarded(esf, nf):
         return None
     m2hq = esf.info.m2hq[ihq - 4]
+    is_pv = esf.info.obs_name.is_parity_violating
+    if is_cc:
+        # the pure singlet couples as the gluon to all light quarks
+        weights = kernels.cc_weights(
+            esf.info.coupling_constants, esf.Q2, br.quark_names[ihq - 1], nf, is_pv
+        )
+    else:
+        weights = heavy.kernels.nc_weights(
+            esf.info.coupling_constants, esf.Q2, nf, ihq, is_pv
+        )
+    if all(w == 0 for channel in weights.values() for w in channel.values()):
+        return None
+    if massive:
+        if is_cc:
+            # chi = x (1 + m^2/Q^2) < 1
+            closed = esf.x * (1.0 + m2hq / esf.Q2) >= 1.0
+        else:
+            closed = esf.Q2 * (1.0 - esf.x) / esf.x <= 4.0 * m2hq
+        if closed:
+            return None
     alphas = esf.info.strong_coupling.alpha_s(esf.Q2, nf)
     if not hell.has_mass(nf, alphas, np.sqrt(m2hq / esf.Q2)):
         # Charm and bottom are what the tables are made for: if they are not
@@ -197,13 +223,7 @@ def heavy_weights(esf, nf, ihq):
                 esf.Q2,
             )
         return None
-    is_pv = esf.info.obs_name.is_parity_violating
-    if is_cc:
-        # the pure singlet couples as the gluon to all light quarks
-        return kernels.cc_weights(
-            esf.info.coupling_constants, esf.Q2, br.quark_names[ihq - 1], nf, is_pv
-        )
-    return heavy.kernels.nc_weights(esf.info.coupling_constants, esf.Q2, nf, ihq, is_pv)
+    return weights
 
 
 def generate_heavy(esf, nf, ihq):
@@ -223,7 +243,7 @@ def generate_heavy(esf, nf, ihq):
     elems : list(yadism.kernels.Kernel)
         list of elements
     """
-    weights = heavy_weights(esf, nf, ihq)
+    weights = heavy_weights(esf, nf, ihq, massive=True)
     if weights is None:
         return []
     m2hq = esf.info.m2hq[ihq - 4]
