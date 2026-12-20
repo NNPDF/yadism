@@ -101,15 +101,23 @@ class Output(dict):
             return True
         return bool(hell.parse_switch((self.theory or {}).get("smallx_res", 0)))
 
-    def _q2s(self):
-        """Collect the scales of all the kinematic points."""
+    def _q2s(self, obsnames=None):
+        """Collect the scales of the kinematic points.
+
+        Parameters
+        ----------
+        obsnames : list(str) or None
+            restrict to these observables
+        """
         q2s = set()
         for obs in self:
+            if obsnames is not None and obs not in obsnames:
+                continue
             if on.ObservableName.is_valid(obs) and self[obs] is not None:
                 q2s.update(float(kin.Q2) for kin in self[obs])
         return sorted(q2s)
 
-    def check_smallx_theory(self, theory, xiR=1.0):
+    def check_smallx_theory(self, theory, xiR=1.0, obsnames=None):
         r"""Check a theory card to be used with a resummed output.
 
         The runner refuses the cards for which the resummed contributions
@@ -144,8 +152,27 @@ class Output(dict):
                 "The output contains small-x resummed contributions, but the"
                 " theory card has smallx_res = 0"
             )
-        q2s = self._q2s()
+        q2s = self._q2s(obsnames)
         check_flavor_caps(theory, q2s + [q2 * xiR**2 for q2 in q2s])
+        # resummed terms which have not been computed because FONLL discards
+        # them below the matching scale of a heavy quark: the card still has
+        # to discard them
+        for dq2, ihq in (self.get("smallx") or {}).get("discarded") or []:
+            if float(dq2) not in q2s:
+                continue
+            fl = "cbt"[int(ihq) - 4]
+            if (
+                theory.get("DAMP") not in (0, 1)
+                or float(dq2) > (theory[f"k{fl}Thr"] * theory[f"m{fl}"]) ** 2
+            ):
+                raise ValueError(
+                    "The output does not contain the small-x resummed contribution"
+                    f" at Q2={float(dq2):g} GeV^2, which was not available: it has"
+                    " been computed for a FONLL combination which discards this"
+                    f" term below the matching scale of the heavy quark {ihq}"
+                    " (DAMP = 0 or 1), unlike the theory card. Recompute the"
+                    " output instead."
+                )
         # the flavors of the calculation, if they have been stored: the
         # coupling is almost continuous at a threshold, so it can not tell
         # two flavor schemes apart
@@ -164,7 +191,7 @@ class Output(dict):
                         " used. Recompute the output instead."
                     )
 
-    def check_smallx_coupling(self, alpha_s):
+    def check_smallx_coupling(self, alpha_s, obsnames=None):
         r"""Check the strong coupling to be applied to a resummed output.
 
         A small-x resummed output already contains the strong coupling of its
@@ -197,7 +224,7 @@ class Output(dict):
         stored = (self.get("smallx") or {}).get("alphas")
         stored = {float(sq2): float(salphas) for sq2, salphas in stored or []}
         ref = None
-        for q2 in self._q2s():
+        for q2 in self._q2s(obsnames):
             expected = stored.get(q2)
             if expected is None:
                 # outputs computed before the values were stored: reconstruct

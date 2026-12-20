@@ -227,7 +227,10 @@ bool tables_ok(int nf, bool massive, double as) {
     }
     const std::pair<std::pair<int, bool>, int> key(std::make_pair(nf, massive), i);
     if (g_checked.count(key)) continue;
-    if (!table_ok(table_name(nf, massive, vas[i]), massive)) return false;
+    double xmin = 0.;
+    if (!table_ok(table_name(nf, massive, vas[i]), massive, &xmin)) return false;
+    // the smallest x comes from a table which is actually used
+    if (!massive && !g_xmin.count(nf)) g_xmin[nf] = xmin;
     g_checked.insert(key);
   }
   return true;
@@ -288,7 +291,8 @@ extern "C" {
 // configuration (if any) is left untouched.  Returns 0 on success, 1 if no
 // usable set of NLL tables for the selected variant can be found there
 // (see hellx_shim_last_error): for at least one nf the info file has to be
-// valid and the tables of its first alpha_s nodes have to be readable.
+// valid, read by HELLx as it is, and the massless tables of four
+// consecutive alpha_s nodes (what an interpolation needs) have to be usable.
 int hellx_shim_load(const char* datapath, int llp) {
   // validate the candidate before touching the current state
   const std::string old_datapath = g_datapath;
@@ -320,10 +324,35 @@ int hellx_shim_load(const char* datapath, int llp) {
         if (slot.empty()) slot = g_error;
         continue;
       }
-      if (table_ok(table_name(nf, false, as.front()), false))
-        ok = true;
-      else if (table_error.empty())
-        table_error = g_error;
+      // HELLx has to read the very same grid (it drops e.g. a last node
+      // which is not followed by white space)
+      {
+        HELLx::HELLxnf probe(nf, HELLx::NLL, g_datapath);
+        std::vector<double> has;
+        probe.GetAvailableAlphas(has);
+        if (has != as) {
+          if (info_error.empty()) info_error = "invalid alpha_s grid in " + info_name(nf);
+          continue;
+        }
+      }
+      // the interpolation in alpha_s needs four consecutive nodes: look
+      // for one such window of massless tables (the other ones are checked
+      // when they are needed)
+      const int n = as.size();
+      std::vector<int> good(n, -1);
+      std::string first_error;
+      for (int k = 1; k + 2 < n && !ok; k++) {
+        bool window = true;
+        for (int i = k - 1; i < k + 3 && window; i++) {
+          if (good[i] < 0) {
+            good[i] = table_ok(table_name(nf, false, as[i]), false) ? 1 : 0;
+            if (!good[i] && first_error.empty()) first_error = g_error;
+          }
+          window = good[i] == 1;
+        }
+        ok = window;
+      }
+      if (!ok && table_error.empty()) table_error = first_error;
     }
     if (!ok)
       g_error = !table_error.empty() ? table_error

@@ -582,6 +582,7 @@ class TestRunner:
         info = dict(res["smallx"])
         alphas = info.pop("alphas")
         assert info.pop("nf") == [[k["Q2"], 4] for k in self.kins]
+        assert info.pop("discarded") == []
         assert info == hell.info()
         # the coupling which has been used, at each scale
         sc = StrongCoupling.from_theory(res.theory)
@@ -965,6 +966,106 @@ class TestRunner:
                 {**theory, "FNS": "FFN0", "DAMP": 0},
                 {**sx_obs, "observables": {"FL_bottom": [dict(x=xgrid[1], Q2=0.5 * mb2)]}},
             )
+
+    def test_threshold_side(self, fake_hell):
+        """Coefficient functions, stored coupling and stored flavors agree
+        for points which are exactly at a threshold."""
+        from yadism.strong_coupling import matching_scales
+
+        rng = np.random.default_rng(7)
+        for mb in rng.uniform(4.0, 5.0, 12):
+            theory = {**sx_theory, "PTO": 2, "mb": float(mb), "kbThr": 1.0}
+            thr = matching_scales(theory)[1]
+            for q2 in (float(mb) ** 2, float(mb * mb), thr, np.nextafter(thr, 0.0)):
+                del fake_hell[:]
+                obs = {**sx_obs, "observables": {"F2_light": [dict(x=xgrid[1], Q2=q2)]}}
+                out = yadism.run_yadism(theory, obs)
+                used = {(c[1], c[3]) for c in fake_hell}
+                ref = out["smallx"]
+                assert used == {(ref["nf"][0][1], ref["alphas"][0][1])}
+                assert ref["nf"][0][1] == (5 if q2 >= thr else 4)
+
+    def test_discarded_record(self, fake_hell, monkeypatch, tmp_path):
+        """The terms skipped relying on the FONLL step function are recorded,
+        and a card which keeps them is refused."""
+        monkeypatch.setattr(hell, "has_mass", lambda _nf, _as, _m_Q: False)
+        mb2 = sx_theory["mb"] ** 2
+        theory = {
+            **sx_theory,
+            "PTO": 2,
+            "FNS": "FONLL-FFN0",
+            "NfFF": 4,
+            "FONLLParts": "full",
+            "DAMP": 0,
+        }
+        obs = {**sx_obs, "observables": {"FL_bottom": [dict(x=xgrid[1], Q2=0.5 * mb2)]}}
+        out = yadism.run_yadism(theory, obs)
+        assert out["smallx"]["discarded"] == [[0.5 * mb2, 5]]
+
+        class Pdf:
+            def hasFlavor(self, pid):
+                return pid == 21
+
+            def xfxQ2(self, pid, z, _mu2):
+                return (1 - z) ** 4 if pid == 21 else 0.0
+
+        out.apply_pdf(Pdf())
+        out.apply_pdf_theory(Pdf(), {**out.theory, "DAMP": 1})
+        for change in (dict(DAMP=-1), dict(DAMP=None), dict(kbThr=0.5)):
+            with pytest.raises(ValueError, match="discards this term"):
+                out.apply_pdf_theory(Pdf(), {**out.theory, **change})
+        pytest.importorskip("pineappl")
+        from yadbox.export import dump_pineappl_to_file
+
+        out.theory["DAMP"] = -1
+        path = tmp_path / "bad.pineappl.lz4"
+        with pytest.raises(ValueError, match="discards this term"):
+            dump_pineappl_to_file(out, str(path), "FL_bottom")
+        assert not path.exists()
+
+    def test_export_scope(self, fake_hell, tmp_path):
+        """Only the scales of the exported observable are checked."""
+        pytest.importorskip("pineappl")
+        from yadbox.export import dump_pineappl_to_file
+
+        thr = (sx_theory["ktThr"] * sx_theory["mt"]) ** 2
+        obs = {
+            **sx_obs,
+            "observables": {
+                "F2_light": [dict(x=xgrid[1], Q2=10.0)],
+                "FL_light": [dict(x=xgrid[1], Q2=0.5 * thr)],
+            },
+        }
+        out = yadism.run_yadism(
+            {**sx_theory, "PTO": 2, "MaxNfPdf": 5, "MaxNfAs": 5, "XIR": 2.0}, obs
+        )
+        dump_pineappl_to_file(out, str(tmp_path / "f2.pineappl.lz4"), "F2_light")
+        with pytest.raises(ValueError, match="MaxNfPdf/MaxNfAs = 5"):
+            dump_pineappl_to_file(out, str(tmp_path / "fl.pineappl.lz4"), "FL_light")
+
+    def test_nc_endpoint(self, fake_hell):
+        """The massive NC convolution ends at the partonic endpoint."""
+        from yadism.esf import conv
+
+        q2 = 10.0
+        m2 = sx_theory["mb"] ** 2
+        zmax = 1.0 / (1.0 + 4.0 * m2 / q2)
+        runner = yadism.Runner(
+            {**sx_theory, "FNS": "FFNS", "NfFF": 4, "PTO": 2},
+            {**sx_obs, "observables": {"F2_bottom": [dict(x=0.5 * zmax, Q2=q2)]}},
+        )
+        esf = runner.observables["F2_bottom"].elements[0]
+        ch = sxpc.GluonVV(esf, 4, m2hq=m2)
+        assert ch.convolution_point() == pytest.approx(0.5)
+        reg = ch[0]().reg
+        z = 0.7
+        np.testing.assert_allclose(
+            reg(z, None),
+            zmax * fake_evaluate(hell.MC2G, 4, 2, ch.alphas, zmax * z, ch.m_Q),
+        )
+        # closed channel
+        esf.x = 1.01 * zmax
+        assert sxpc.GluonVV(esf, 4, m2hq=m2)[0]().reg is None
 
     def test_export_checks_coupling(self, fake_hell, tmp_path):
         """A grid is not written with a theory card which contradicts the

@@ -160,9 +160,26 @@ class SmallxHeavyNC(SmallxHeavy):
     axial = False
     """Add the extra contribution proportional to the axial coupling only?"""
 
+    def __init__(self, ESF, nf, m2hq):
+        # partonic endpoint z_max = Q^2 / (Q^2 + 4 m^2)
+        # (needed by the decorator, which the parent applies)
+        self.labda = 1.0 / (1.0 + 4.0 * m2hq / ESF.Q2)
+        super().__init__(ESF, nf, m2hq)
+
+    def convolution_point(self):
+        r"""Change the convolution point due to the massive quarks.
+
+        The coefficient function vanishes above the partonic endpoint
+        :math:`z_{max} = Q^2/(Q^2 + 4m^2)`. As for |CC|, the convolution is
+        mapped onto :math:`[x/z_{max}, 1]`, so that the integration ends
+        exactly there: a quadrature over :math:`[x, 1]` can miss the last
+        piece of the support.
+        """
+        return self.ESF.x / self.labda
+
     def decorator(self, f):
         """Apply the hadronic threshold."""
-        if self.ESF.Q2 * (1.0 - self.ESF.x) / self.ESF.x <= 4.0 * self.m2hq:
+        if self.ESF.x >= self.labda:
             return lambda: pc.RSL()
         return f
 
@@ -185,7 +202,7 @@ class SmallxHeavyNC(SmallxHeavy):
         terms = [(heavy_ids[kind], 1.0)]
         if self.axial:
             terms.append((heavy_axial_ids[kind], 1.0))
-        return pc.RSL(self.hell_reg(terms, self.m_Q))
+        return pc.RSL(self.hell_reg(terms, self.m_Q, self.labda))
 
 
 class GluonVV(SmallxHeavyNC):

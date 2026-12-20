@@ -28,9 +28,12 @@ def dump_pineappl_to_file(output, filename, obsname):
     # number of flavors, which have to be the ones of the theory card written
     # next to them
     if output.is_smallx_resummed:
-        output.check_smallx_theory(output.theory, (output.theory or {}).get("XIR", 1.0))
+        # (only the scales of the exported observable matter)
+        output.check_smallx_theory(
+            output.theory, (output.theory or {}).get("XIR", 1.0), [obsname]
+        )
         output.check_smallx_coupling(
-            CouplingOfScale(StrongCoupling.from_theory(output.theory))
+            CouplingOfScale(StrongCoupling.from_theory(output.theory)), [obsname]
         )
     import pineappl  # pylint: disable=import-outside-toplevel,import-error
 

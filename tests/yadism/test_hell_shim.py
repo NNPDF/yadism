@@ -257,3 +257,64 @@ def test_missing_massive_is_not_covered(data):
     lines = res.stdout.splitlines()
     assert res.returncode == 0 and lines[-1] == MARKER, res.stdout + res.stderr
     assert lines[-2].startswith("caught") and "xtableCm_NLL_nf4" in lines[-2], lines[-2]
+
+
+def test_window_and_xmin(tmp_path):
+    """Configuring needs four consecutive nodes and the grid HELLx reads;
+    the smallest x does not depend on a table which is not used."""
+    src = pathlib.Path(DATA)
+    tables = sorted((src / "NLL").glob("xtableC_NLL_nf4_*.table"))
+    # a single table; all tables but an info file which HELLx reads short;
+    # all tables but the first one
+    single, short, nofirst = (tmp_path / n for n in ("single", "short", "nofirst"))
+    for d, sel in ((single, tables[:1]), (short, tables), (nofirst, tables[1:])):
+        (d / "NLL").mkdir(parents=True)
+        shutil.copy(src / "NLL_nf4.info", d)
+        for f in sel:
+            shutil.copy(f, d / "NLL")
+    info = short / "NLL_nf4.info"
+    info.write_text(info.read_text().rstrip())
+    code = textwrap.dedent(
+        f"""
+        import sys
+        from yadism import hell
+        shim, data, single, short, nofirst = sys.argv[1:]
+        hell.configure(shim, data)
+        ref = hell.evaluate(hell.C2G, 4, 2, 0.2, 0.01)
+        hell.configure(shim, data, llp=True)
+        llp = hell.evaluate(hell.C2G, 4, 2, 0.2, 0.01)
+        gen = hell.generation()
+        try:
+            hell.configure(shim, single)
+        except RuntimeError:
+            print("caught")
+        assert hell.generation() == gen and hell.info()["variant"] == "LLp"
+        assert hell.evaluate(hell.C2G, 4, 2, 0.2, 0.01) == llp
+        try:
+            hell.configure(shim, short)
+            assert hell.evaluate(hell.C2G, 4, 2, 0.2, 0.01) == ref
+        except RuntimeError:
+            assert hell.generation() == gen
+            assert hell.evaluate(hell.C2G, 4, 2, 0.2, 0.01) == llp
+        hell.configure(shim, nofirst)
+        try:
+            hell.check(hell.C2G, 4, 2, 0.05)
+        except ValueError:
+            print("caught")
+        hell.check(hell.C2G, 4, 2, 0.2)
+        assert hell.evaluate(hell.C2G, 4, 2, 0.2, 0.01) == ref
+        assert 0 < hell.x_min(4) < 1e-6
+        print("{MARKER}")
+        """
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("YADISM_HELL")}
+    res = subprocess.run(
+        [sys.executable, "-c", code, SHIM, DATA, str(single), str(short), str(nofirst)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    lines = [l for l in res.stdout.splitlines() if l in ("caught", MARKER)]
+    assert res.returncode == 0, res.stderr
+    assert lines == ["caught", "caught", MARKER], res.stdout + res.stderr

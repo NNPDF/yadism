@@ -18,6 +18,30 @@ from eko.matchings import Atlas, nf_default
 from eko.quantities.heavy_quarks import MatchingScales
 
 
+def matching_scales(theory):
+    r"""Compute the squared scales at which the number of flavors changes.
+
+    This is the single definition of the flavor thresholds
+    :math:`(k_{h} m_h)^2`: the coefficient functions, the running coupling
+    and every check of the number of flavors have to place a point which is
+    exactly at a threshold on the same side, so they can not afford
+    expressions which differ by rounding.
+
+    Parameters
+    ----------
+    theory : dict
+        theory runcard
+
+    Returns
+    -------
+    list(float)
+        squared matching scales of charm, bottom and top
+    """
+    masses = np.power([theory["mc"], theory["mb"], theory["mt"]], 2)
+    ratios = np.power([theory["kcThr"], theory["kbThr"], theory["ktThr"]], 2)
+    return list(masses * ratios)
+
+
 class StrongCoupling:
     r"""Strong coupling in the flavor number scheme of the theory card.
 
@@ -72,7 +96,7 @@ class StrongCoupling:
             thresholds_ratios=thresholds_ratios.tolist(),
         )
         atlas = Atlas(
-            matching_scales=MatchingScales(masses * thresholds_ratios),
+            matching_scales=MatchingScales(matching_scales(theory)),
             origin=(theory["Qref"] ** 2, theory["nfref"]),
         )
         fns = theory["FNS"]

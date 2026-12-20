@@ -37,7 +37,7 @@ from .esf import scale_variations as sv
 from .input import compatibility
 from .output import Output
 from .sf import StructureFunction as SF
-from .strong_coupling import StrongCoupling, check_flavor_caps
+from .strong_coupling import StrongCoupling, check_flavor_caps, matching_scales
 from .xs import CrossSection as XS
 
 logger = logging.getLogger(__name__)
@@ -156,6 +156,7 @@ class Runner:
         # everywhere). Below that scale the resummation can then be skipped
         # if it is not available.
         fonll_q2min = 0.0
+        fonll_ihq = None
         if (
             smallx_res
             and theory["FNS"].startswith("FONLL-")
@@ -168,16 +169,13 @@ class Runner:
                 fl = "cbt"[ihq - 4]
                 # the physical threshold: the normalized card moved it
                 fonll_q2min = (theory[f"k{fl}Thr"] * theory[f"m{fl}"]) ** 2
+                fonll_ihq = ihq
 
         # Initialize structure functions
-        masses = np.power([new_theory["mc"], new_theory["mb"], new_theory["mt"]], 2)
-        thresholds_ratios = np.power(
-            [new_theory["kcThr"], new_theory["kbThr"], new_theory["ktThr"]], 2
-        )
         managers = dict(
             interpolator=interpolator,
             threshold=matchings.Atlas(
-                matching_scales=MatchingScales(list(masses * thresholds_ratios)),
+                matching_scales=MatchingScales(matching_scales(new_theory)),
                 origin=(new_theory["Q0"] ** 2, new_theory["nf0"]),
             ),
             coupling_constants=coupling_constants,
@@ -202,7 +200,7 @@ class Runner:
             scheme=theory["FNS"],
             nf_ff=theory["NfFF"],
             ZMq=(new_theory["ZMc"], new_theory["ZMb"], new_theory["ZMt"]),
-            m2hq=masses,
+            m2hq=np.power([new_theory["mc"], new_theory["mb"], new_theory["mt"]], 2),
             TMC=theory["TMC"],
             target=new_observables["TargetDIS"],
             GF=theory["GF"],
@@ -212,6 +210,9 @@ class Runner:
             n3lo_cf_variation=theory["n3lo_cf_variation"],
             smallx_res=smallx_res,
             fonll_q2min=fonll_q2min,
+            # scales at which a resummed term is skipped because FONLL
+            # discards it (filled by the small-x kernels)
+            smallx_discarded=set(),
         )
         logger.info(
             "PTO: %d, PTO@evolution: %d, process: %s",
@@ -256,6 +257,7 @@ class Runner:
         self._output["pids"] = br.flavor_basis_pids
         self._output["projectilePID"] = coupling_constants.obs_config["projectilePID"]
         self._hell_generation = None
+        self._fonll_ihq = fonll_ihq
         if smallx_res:
             # the variant of the resummation is a setting of the library and
             # not of the theory card: keep track of it
@@ -444,6 +446,13 @@ class Runner:
         diff = end - start
         self.console.print(f"[cyan]took {diff:.2f} s")
 
+        if self._output.get("smallx") is not None:
+            # the resummed terms which have not been computed, relying on the
+            # step function of FONLL at the matching scale of this quark
+            self._output["smallx"]["discarded"] = [
+                [float(q2), self._fonll_ihq]
+                for q2 in sorted(self.configs.theory["smallx_discarded"])
+            ]
         out = copy.deepcopy(self._output)
         out = self.replace_nans_with_0(out)
         return out

@@ -57,6 +57,7 @@ def is_discarded(esf, nf):
     alphas = esf.info.strong_coupling.alpha_s(esf.Q2, nf)
     if hell.has_alphas(nf, alphas):
         return False
+    esf.info.theory.setdefault("smallx_discarded", set()).add(float(esf.Q2))
     if nf not in _warned_fonll:
         _warned_fonll.add(nf)
         logger.warning(
@@ -197,7 +198,8 @@ def heavy_weights(esf, nf, ihq, massive=False):
             # chi = x (1 + m^2/Q^2) < 1
             closed = esf.x * (1.0 + m2hq / esf.Q2) >= 1.0
         else:
-            closed = esf.Q2 * (1.0 - esf.x) / esf.x <= 4.0 * m2hq
+            # x < z_max = Q^2 / (Q^2 + 4 m^2)
+            closed = esf.x >= 1.0 / (1.0 + 4.0 * m2hq / esf.Q2)
         if closed:
             return None
     alphas = esf.info.strong_coupling.alpha_s(esf.Q2, nf)
@@ -213,6 +215,7 @@ def heavy_weights(esf, nf, ihq, massive=False):
             and ihq == nf + 1
             and esf.Q2 <= esf.info.theory.get("fonll_q2min", 0.0)
         ):
+            esf.info.theory.setdefault("smallx_discarded", set()).add(float(esf.Q2))
             if ihq not in _warned_fonll_masses:
                 _warned_fonll_masses.add(ihq)
                 logger.warning(
