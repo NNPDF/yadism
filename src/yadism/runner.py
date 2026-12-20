@@ -272,6 +272,11 @@ class Runner:
             self._output["smallx"]["alphas"] = [
                 [q2, float(strong_coupling.alpha_s(q2))] for q2 in q2s
             ]
+            # and the number of flavors, which the coupling alone does not
+            # identify (it is almost continuous at a threshold)
+            self._output["smallx"]["nf"] = [
+                [q2, int(strong_coupling.nf(q2))] for q2 in q2s
+            ]
             # the library is a process-global, and it is called only later
             self._hell_generation = hell.generation()
 

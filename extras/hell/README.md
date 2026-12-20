@@ -57,7 +57,8 @@ to the default is the usual estimate of the uncertainty of the resummation.
 else is an error, and `"0"` is off.
 
 The resummation is matched to the order of the coefficient functions
-(`PTODIS`): NLO+NLL, NNLO+NLL and (massless only) N3LO+NLL.
+(`PTODIS`): NLO+NLL, NNLO+NLL and (massless only) N3LO+NLL. The asymptotic
+(FFN0) terms are matched to the lower of `PTODIS` and `PTO`.
 
 Since the resummed contribution is not polynomial in the strong coupling,
 yadism computes `alpha_s(Q^2)` from the theory card (keys `alphas`, `Qref`,
@@ -65,7 +66,9 @@ yadism computes `alpha_s(Q^2)` from the theory card (keys `alphas`, `Qref`,
 resummed contribution, coupling included, together with the `O(alpha_s^0)`
 terms. **The output is then only valid for the `alpha_s` of the theory card**:
 applying a PDF with another coupling (by more than 0.2% at any scale of the
-output) raises an error. This protects yadism's own `apply_pdf*` methods only:
+output) raises an error, and so does a card with a different number of active
+flavours at any `Q^2` (entry `nf` of `smallx`; the coupling alone does not
+identify the scheme next to a threshold). This protects yadism's own `apply_pdf*` methods only:
 a PineAPPL grid can still be convolved with any coupling.
 
 The variant of the resummation is a setting of the library, not of the theory

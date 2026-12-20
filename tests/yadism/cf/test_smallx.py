@@ -581,6 +581,7 @@ class TestRunner:
         fo = self.run(["F2_light"], PTO=2, smallx_res=0)
         info = dict(res["smallx"])
         alphas = info.pop("alphas")
+        assert info.pop("nf") == [[k["Q2"], 4] for k in self.kins]
         assert info == hell.info()
         # the coupling which has been used, at each scale
         sc = StrongCoupling.from_theory(res.theory)
@@ -864,6 +865,106 @@ class TestRunner:
             with pytest.raises(ValueError, match="smallx_res = 0|MaxNfPdf/MaxNfAs"):
                 dump_pineappl_to_file(bad, str(path), "F2_light")
             assert not path.exists()
+
+    def test_asy_order(self, fake_hell):
+        """The asymptotic terms are never matched beyond the order of the
+        calculation."""
+        for name in ("F2_charm", "F3_charm"):
+            proc = dict(prDIS="CC") if name.startswith("F3") else {}
+            for pto, ptodis, fo in ((2, 1, 1), (1, 2, 1), (2, 2, 2), (1, 1, 1)):
+                del fake_hell[:]
+                obs = {**sx_obs, **proc, "observables": {name: self.kins}}
+                yadism.run_yadism(
+                    {**sx_theory, "FNS": "FFN0", "NfFF": 3, "PTO": pto, "PTODIS": ptodis},
+                    obs,
+                )
+                assert fake_hell
+                # massive CC is only known at NLO
+                assert {call[2] for call in fake_hell} == {min(fo, 1) if proc else fo}
+
+    def test_flavors_of_applied_theory(self, fake_hell, tmp_path, monkeypatch):
+        """The coupling alone can not tell two flavor schemes apart."""
+        mb2 = sx_theory["mb"] ** 2
+        obs = {**sx_obs, "observables": {"F2_light": [dict(x=xgrid[1], Q2=1.05 * mb2)]}}
+        out = yadism.run_yadism({**sx_theory, "PTO": 2, "kbThr": 1.0}, obs)
+        assert out["smallx"]["nf"] == [[1.05 * mb2, 5]]
+        shifted = {**out.theory, "kbThr": 1.05}
+        a5 = StrongCoupling.from_theory(out.theory).alpha_s(1.05 * mb2)
+        a4 = StrongCoupling.from_theory(shifted).alpha_s(1.05 * mb2)
+        # the couplings are close: make sure that the check of the coupling
+        # would accept the card
+        assert a4 != a5
+        np.testing.assert_allclose(a4, a5, rtol=5e-3)
+        monkeypatch.setattr(yadism.output, "SMALLX_ALPHAS_RTOL", 5e-3)
+
+        class Pdf:
+            def hasFlavor(self, pid):
+                return pid == 21
+
+            def xfxQ2(self, pid, z, _mu2):
+                return (1 - z) ** 4 if pid == 21 else 0.0
+
+        out.apply_pdf(Pdf())
+        with pytest.raises(ValueError, match="number of flavors"):
+            out.apply_pdf_theory(Pdf(), shifted)
+        # outputs which do not store the flavors
+        old = copy.deepcopy(out)
+        del old["smallx"]["nf"]
+        old.apply_pdf_theory(Pdf(), shifted)
+        pytest.importorskip("pineappl")
+        from yadbox.export import dump_pineappl_to_file
+
+        out.theory = shifted
+        path = tmp_path / "bad.pineappl.lz4"
+        with pytest.raises(ValueError, match="number of flavors"):
+            dump_pineappl_to_file(out, str(path), "F2_light")
+        assert not path.exists()
+
+    def test_export_varied_scale(self, fake_hell, tmp_path):
+        """The card written next to a grid is checked at its own scales."""
+        pytest.importorskip("pineappl")
+        from yadbox.export import dump_pineappl_to_file
+
+        thr = (sx_theory["ktThr"] * sx_theory["mt"]) ** 2
+        obs = {**sx_obs, "observables": {"F2_light": [dict(x=xgrid[1], Q2=0.5 * thr)]}}
+        out = yadism.run_yadism(
+            {**sx_theory, "PTO": 2, "MaxNfPdf": 5, "MaxNfAs": 5, "XIR": 2.0}, obs
+        )
+        path = tmp_path / "bad.pineappl.lz4"
+        with pytest.raises(ValueError, match="MaxNfPdf/MaxNfAs = 5"):
+            dump_pineappl_to_file(out, str(path), "F2_light")
+        assert not path.exists()
+
+    def test_uncovered_discarded_fonll(self, fake_hell, monkeypatch):
+        """An uncovered mass is not an error for the asymptotic term which
+        FONLL discards."""
+        monkeypatch.setattr(hell, "has_mass", lambda _nf, _as, _m_Q: False)
+        mb2 = sx_theory["mb"] ** 2
+        theory = {**sx_theory, "PTO": 2, "FNS": "FONLL-FFN0", "NfFF": 4, "FONLLParts": "full"}
+
+        def run(q2, damp):
+            obs = {**sx_obs, "observables": {"FL_bottom": [dict(x=xgrid[1], Q2=q2)]}}
+            return yadism.run_yadism({**theory, "DAMP": damp}, obs)
+
+        for damp in (0, 1):
+            out = run(0.5 * mb2, damp)
+            fo = yadism.run_yadism(
+                {**theory, "DAMP": damp, "smallx_res": 0},
+                {**sx_obs, "observables": {"FL_bottom": [dict(x=xgrid[1], Q2=0.5 * mb2)]}},
+            )
+            np.testing.assert_array_equal(
+                out["FL_bottom"][0].orders[(0, 0, 0, 0)][0],
+                fo["FL_bottom"][0].orders[(0, 0, 0, 0)][0],
+            )
+            with pytest.raises(ValueError, match="heavy quark 5 is not covered"):
+                run(2.0 * mb2, damp)
+        with pytest.raises(ValueError, match="heavy quark 5 is not covered"):
+            run(0.5 * mb2, -1)
+        with pytest.raises(ValueError, match="heavy quark 5 is not covered"):
+            yadism.run_yadism(
+                {**theory, "FNS": "FFN0", "DAMP": 0},
+                {**sx_obs, "observables": {"FL_bottom": [dict(x=xgrid[1], Q2=0.5 * mb2)]}},
+            )
 
     def test_export_checks_coupling(self, fake_hell, tmp_path):
         """A grid is not written with a theory card which contradicts the

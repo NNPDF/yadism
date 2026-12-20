@@ -236,7 +236,8 @@ class SmallxAsyNC(SmallxHeavy):
 
     def __init__(self, ESF, nf, m2hq):
         super().__init__(ESF, nf, m2hq)
-        self.fo = ESF.info.theory["pto_evol"]
+        # and never beyond the order of the calculation itself
+        self.fo = min(self.fo, ESF.info.theory["pto_evol"])
 
     def LO(self):
         r"""|ref| implements :eqref:`2.46`, :cite:`Bonvini:2017ogt`.
@@ -367,7 +368,7 @@ class SmallxAsyCC(SmallxHeavy):
 
     def __init__(self, ESF, nf, m2hq):
         super().__init__(ESF, nf, m2hq)
-        self.fo = min(ESF.info.theory["pto_evol"], heavy_cc_fixed_order)
+        self.fo = min(self.fo, ESF.info.theory["pto_evol"], heavy_cc_fixed_order)
 
     def LO(self):
         r"""|ref| implements the |CC| analogue of :eqref:`2.46`, :cite:`Bonvini:2017ogt`.

@@ -82,7 +82,8 @@ blocks:
 In all cases the coupling and the |HELL| tables refer to the number of active
 flavors of the scheme, and the matching order is the one of each building block
 (e.g. in |FONLL|-B the massive coefficient functions are matched to |NNLO|, and
-everything else to |NLO|).
+everything else to |NLO|); the asymptotic terms are never matched beyond the
+order of the coefficient functions.
 
 Implementation
 --------------
@@ -108,7 +109,10 @@ of active flavors of the coefficient function, and stores
     it, which could be edited. They are identified by the exact value of
     :math:`Q^2`, and a theory card is applied without taking the square root
     of the scale, since points next to a flavor threshold would otherwise be
-    attributed to the wrong side.
+    attributed to the wrong side. Since the coupling is almost continuous at
+    a threshold, the number of active flavors at each :math:`Q^2` is stored
+    as well (entry ``nf``), and a theory card with a different number is
+    refused.
 
 The resummation is activated by the theory card entry ``smallx_res``:
 
@@ -151,7 +155,8 @@ Limitations
   combination discards them there (``DAMP`` equal to 0 or 1 in the theory
   card): no resummed contribution is added and a warning is logged. With
   ``DAMP = -1`` these contributions are kept by the combination, and the
-  error is raised.
+  error is raised. The same holds for an asymptotic building block whose
+  heavy quark mass is not covered by the tables.
 - The |HELL| tables start at :math:`x = 10^{-9}`: below, the tabulated part
   of the resummed contribution is frozen and not extrapolated (a warning is
   logged).

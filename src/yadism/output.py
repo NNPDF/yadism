@@ -129,7 +129,8 @@ class Output(dict):
         ValueError
             if the card does not ask for the resummation, or if it limits the
             number of flavors below the ones active at :math:`Q^2` or at
-            :math:`\mu_R^2`
+            :math:`\mu_R^2`, or if its number of flavors at :math:`Q^2` differs
+            from the one of the calculation
         """
         if not self.is_smallx_resummed:
             return
@@ -145,6 +146,23 @@ class Output(dict):
             )
         q2s = self._q2s()
         check_flavor_caps(theory, q2s + [q2 * xiR**2 for q2 in q2s])
+        # the flavors of the calculation, if they have been stored: the
+        # coupling is almost continuous at a threshold, so it can not tell
+        # two flavor schemes apart
+        stored = (self.get("smallx") or {}).get("nf")
+        if stored:
+            stored = {float(sq2): int(snf) for sq2, snf in stored}
+            sc = StrongCoupling.from_theory(theory)
+            for q2 in q2s:
+                if q2 in stored and sc.nf(q2) != stored[q2]:
+                    raise ValueError(
+                        "The output contains small-x resummed contributions, whose"
+                        " coupling and coefficients are only valid for the number"
+                        " of flavors they have been"
+                        f" computed with: at Q2={q2:g} GeV^2 the theory card has"
+                        f" {sc.nf(q2)} active flavors, but {stored[q2]} have been"
+                        " used. Recompute the output instead."
+                    )
 
     def check_smallx_coupling(self, alpha_s):
         r"""Check the strong coupling to be applied to a resummed output.

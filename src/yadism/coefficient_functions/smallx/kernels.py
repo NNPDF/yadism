@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 _warned_masses = set()
 _warned_fonll = set()
+_warned_fonll_masses = set()
 
 
 def is_discarded(esf, nf):
@@ -205,6 +206,23 @@ def heavy_weights(esf, nf, ihq, massive=False):
         # covered (e.g. for an unusual mass, or for a strong coupling far
         # from the one HELL assumes) the contribution must not be dropped
         # silently, in particular for some kinematic points only.
+        # The exception is the asymptotic term of FONLL below the matching
+        # scale of its heavy quark, which the combination discards.
+        if (
+            not massive
+            and ihq == nf + 1
+            and esf.Q2 <= esf.info.theory.get("fonll_q2min", 0.0)
+        ):
+            if ihq not in _warned_fonll_masses:
+                _warned_fonll_masses.add(ihq)
+                logger.warning(
+                    "The mass of the heavy quark %d is not covered by HELL below"
+                    " its FONLL matching scale (e.g. at Q2=%g GeV^2): no small-x"
+                    " resummation there, since FONLL discards this contribution",
+                    ihq,
+                    esf.Q2,
+                )
+            return None
         if ihq < 6:
             raise ValueError(
                 f"The mass of the heavy quark {ihq} is not covered by the HELL"
