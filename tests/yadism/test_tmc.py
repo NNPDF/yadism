@@ -2,6 +2,7 @@ import copy
 
 import numpy as np
 import pytest
+import scipy.integrate
 from eko.interpolation import InterpolatorDispatcher, XGrid
 
 import yadism.esf.tmc as TMC
@@ -179,3 +180,56 @@ class TestAbstractTMC:
         #  xi < x so this has to fail
         with pytest.raises(ValueError):
             obj._h2()  # pylint: disable=protected-access
+
+
+class TestG1:
+    """Check g1 against the OPE formula in :cite:`Accardi:2008pc`."""
+
+    @staticmethod
+    def bare(u):
+        # yadism computes 2xg1, which is what we parametrize here:
+        # it is linear, so it is exact on the interpolation grid
+        return 1.0 - u
+
+    def g1(self, u):
+        return self.bare(u) / (2.0 * u)
+
+    def reference(self, tmc, x, mu):
+        """Compute the target mass corrected g1 (without the 2x)."""
+        gamma2 = 4.0 * x**2 * mu
+        r = np.sqrt(1.0 + gamma2)
+        xi = 2.0 * x / (1.0 + r)
+
+        def integrand(v):
+            log = (gamma2 - 2.0) / (2.0 * r) * np.log(v / xi)
+            if tmc == 1:  # APFEL: no nested integral
+                log = 0.0
+            # approx: 2xg1 is frozen at the lower integration limit
+            g1 = self.bare(xi) / (2.0 * v) if tmc == 2 else self.g1(v)
+            return ((x + xi) / xi + log) * g1 / v
+
+        integral = scipy.integrate.quad(integrand, xi, 1.0)[0]
+        return x / (xi * r**3) * self.g1(xi) + gamma2 / r**4 * integral
+
+    @pytest.mark.parametrize("tmc", [1, 2, 3])
+    @pytest.mark.parametrize("x", [0.3, 0.5, 0.8])
+    @pytest.mark.parametrize("Q2", [1.0, 4.0, 100.0])
+    def test_g1(self, tmc, x, Q2):
+        class MockSFg1(MockSF):
+            obs_name = observable_name.ObservableName("g1_light")
+
+            def get_esf(self, name, kinematics):
+                # only g1 contributes, but not F2
+                assert name.name == "g1_light"
+                # this means 2xg1 = pdf
+                return MockESF(
+                    [pj(kinematics["x"]) for pj in self.runner.configs.interpolator]
+                )
+
+        objSF = MockSFg1(tmc)
+        res = TMC.ESFTMC_g1(objSF, {"x": x, "Q2": Q2}).get_result()
+        assert res.x == x
+        xg = objSF.runner.configs.interpolator.xgrid.raw
+        actual = np.matmul(res.orders[lo][0][0], self.bare(xg))
+        mu = objSF.runner.configs.M2target / Q2
+        np.testing.assert_allclose(actual, 2.0 * x * self.reference(tmc, x, mu))

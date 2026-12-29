@@ -296,17 +296,27 @@ class EvaluatedStructureFunctionTMC(abc.ABC):
 
     def _k1(self):
         r"""
-        Compute the raw integral that enters the computation of `g`.
+            Compute the raw integral that enters the computation of `g`
+            making use of :py:meth:`_convolve_FX`.
 
-        The form of the integrall is exactly the same as for `h2`.
+            The kernel is the same as for :py:meth:`_h2`, but the integral is
+            over `g1`.
 
-        Returns
-        -------
-            k1 : dict
-                ESF output for the integral
+            .. math::
+                :nowrap:
+
+                \begin{align*}
+                k_1(\xi,Q^2) &= \int_\xi^1 du \frac{g_1(u,Q^2)}{u^2}\\
+                             &= ((z\to z/\xi) \otimes g_1(z))(\xi)
+                \end{align*}
+
+            Returns
+            -------
+                k1 : dict
+                    ESF output for the integral
 
         """
-        return self._h2()
+        return self._convolve_FX("g1", h2_ker)
 
     def _k2(self):
         r"""
@@ -571,10 +581,10 @@ class ESFTMC_g1(EvaluatedStructureFunctionTMC):
         approx_k1 = (1 - self.xi) / self.xi
         approx_k2 = 1 / self.xi - 1 + np.log(self.xi)
 
-        # Combine the expressions and putting back `2\xi`
+        # Combine the expressions and putting back `2x`
         factors = (
             2
-            * self.xi
+            * self.x
             * (
                 self._factor_shifted
                 + self._factor_k1_k2
@@ -591,10 +601,10 @@ class ESFTMC_g1(EvaluatedStructureFunctionTMC):
         k1out = self._k1()
         k2out = self._k2()
 
-        # Combine the expressions and putting back `2\xi`
+        # Combine the expressions and putting back `2x`
         return (
             2
-            * self.xi
+            * self.x
             * (
                 self._factor_shifted * g1out
                 + self._factor_k1_k2
@@ -607,12 +617,12 @@ class ESFTMC_g1(EvaluatedStructureFunctionTMC):
         g1out = self.sf.get_esf(self.sf.obs_name, self._shifted_kinematics).get_result()
 
         # Call to the raw integrals
-        k1out = self._h2()
+        k1out = self._k1()
 
-        # Combine the expressions and putting back `2\xi`
+        # Combine the expressions and putting back `2x`
         return (
             2
-            * self.xi
+            * self.x
             * (
                 self._factor_shifted * g1out
                 + self._factor_k1_k2 * self._factor_k1 * k1out
