@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix documentation build on Read the Docs. ([#397](https://github.com/NNPDF/yadism/pull/397))
 - Fix bug for coupling of fl11-type diagrams. Thank you Alexander Karlberg (@alexanderkarlberg). ([#396](https://github.com/NNPDF/yadism/pull/396))
 - Remove N3LO contributions for heavy AA diagrams. Thank you Tanishq Sharma (@t7phy). ([#414](https://github.com/NNPDF/yadism/pull/414))
+- Fix loading YAML outputs when `n3lo_cf_variation` is given as one number or a tuple, do not modify the input theory card, and use 0 if the key is missing. ([#427](https://github.com/NNPDF/yadism/pull/427))
 
 ## [0.13.12](https://github.com/NNPDF/yadism/compare/v0.13.11...v0.13.12) - 2026-10-12
 
