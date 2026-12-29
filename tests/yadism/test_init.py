@@ -1,8 +1,12 @@
 """Test the interface provided for the user."""
 
+import copy
+
 import numpy as np
+import pytest
 
 import yadism
+from yadism.output import Output
 
 theory_dict = {
     "Q0": 1,
@@ -67,3 +71,38 @@ class TestInit:
                 for k in o1:
                     if k in o2:
                         assert np.all(o1[k] == o2[k])
+
+    @pytest.mark.parametrize(
+        "variation, expected",
+        [
+            ({}, [0, 0, 0, 0]),
+            ({"n3lo_cf_variation": 1}, [1, 1, 1, 1]),
+            ({"n3lo_cf_variation": [1, -1, 0, 2]}, [1, -1, 0, 2]),
+            ({"n3lo_cf_variation": (1, -1, 0, 2)}, [1, -1, 0, 2]),
+        ],
+        ids=["missing", "int", "list", "tuple"],
+    )
+    def test_n3lo_cf_variation(self, tmp_path, variation, expected):
+        theory = {k: v for k, v in theory_dict.items() if k != "n3lo_cf_variation"}
+        theory.update(variation)
+        original = copy.deepcopy(theory)
+        obs = {**obs_dict, "prDIS": "EM", "observables": {"F2_light": [self.kin_point]}}
+
+        runner = yadism.runner.Runner(theory, obs)
+        assert list(runner.configs.n3lo_cf_variation) == expected
+        out = runner.get_result()
+        # the input is not modified
+        assert theory == original
+
+        # the output can be read back from both formats
+        out.dump_yaml_to_file(tmp_path / "out.yaml")
+        out.dump_tar(tmp_path / "out.tar")
+        for loaded in [
+            Output.load_yaml_from_file(tmp_path / "out.yaml"),
+            Output.load_tar(tmp_path / "out.tar"),
+        ]:
+            assert loaded.theory == {**original, "n3lo_cf_variation": expected}
+            np.testing.assert_allclose(
+                loaded["F2_light"][0].orders[(0, 0, 0, 0)][0],
+                out["F2_light"][0].orders[(0, 0, 0, 0)][0],
+            )

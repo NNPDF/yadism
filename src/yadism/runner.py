@@ -124,12 +124,13 @@ class Runner:
             coupling_constants=coupling_constants,
             sv_manager=sv_manager,
         )
-        
+
         # The n3lo_cf_variations are ordered as (C2g, C2q, CLg, CLq)
         # If only one number is passed, all are set to that
-        if isinstance(theory["n3lo_cf_variation"], int):
-            theory["n3lo_cf_variation"] = (theory["n3lo_cf_variation"], theory["n3lo_cf_variation"], theory["n3lo_cf_variation"], theory["n3lo_cf_variation"])
-            
+        n3lo_cf_variation = theory.get("n3lo_cf_variation", 0)
+        if isinstance(n3lo_cf_variation, int):
+            n3lo_cf_variation = [n3lo_cf_variation] * 4
+
         # pass theory params
         theory_params = dict(
             pto=pto,
@@ -144,7 +145,7 @@ class Runner:
             M2W=theory["MW"] ** 2,
             M2target=theory["MP"] ** 2,
             fonllparts=new_theory["FONLLParts"],
-            n3lo_cf_variation=theory["n3lo_cf_variation"],
+            n3lo_cf_variation=n3lo_cf_variation,
         )
         logger.info(
             "PTO: %d, PTO@evolution: %d, process: %s",
@@ -183,7 +184,11 @@ class Runner:
         # Initialize output
         # ==============================
         self._output = Output()
-        self._output.theory = theory
+        # store a list, since a tuple can not be read back from YAML
+        self._output.theory = {
+            **theory,
+            "n3lo_cf_variation": list(n3lo_cf_variation),
+        }
         self._output.observables = observables
         self._output.update(interpolator.to_dict())
         self._output["pids"] = br.flavor_basis_pids
