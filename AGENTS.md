@@ -2,6 +2,9 @@
 
 Guidance for the coding agents working in this repository.
 
+If a `CLAUDE.md` is ever added to this repository, it should contain `@AGENTS.md` and a
+link to `.agents/skills/`, so that Claude Code keeps loading this file and the skills.
+
 ## What this is
 
 **yadism** (Yet Another Deep-Inelastic Scattering Module) computes DIS structure functions
@@ -52,6 +55,10 @@ Format with `black` and `isort --profile black`; `pre-commit` runs both, plus `p
 and `pycln`. Tests run with `NUMBA_DISABLE_JIT=1`, set in `pyproject.toml`.
 
 ## Architecture
+
+**Note.** This file describes the current integration branch (`cgl`). Statements about
+features that are themselves in flight there (e.g. `Runner.strict_nans`) hold on that
+branch, and on master once the corresponding pull request has merged.
 
 ### The flow of one run
 
